@@ -1,0 +1,13 @@
+{
+  "name": "rpg-online",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "bash tests/banco.sh && node --test --test-concurrency=1 tests/api.test.mjs tests/config.test.mjs",
+    "test:e2e": "bash tests/banco.sh && python3 tests/e2e.py"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "pg": "^8.13.0"
+  }
+}
