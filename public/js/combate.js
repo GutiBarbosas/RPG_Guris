@@ -1,0 +1,229 @@
+// Aba Combate. Participantes guardam só dados públicos; segredos ficam em "monstros".
+import { db, exec, ErroDeRede } from '../core/supabase.js';
+import { h, botao, lista, quando } from '../core/dom.js';
+import { campo } from '../core/campo.js';
+import { salvarCampo, Conflito } from '../core/registro.js';
+import { miniatura } from '../core/imagens.js';
+import { atualizar } from '../core/sync.js';
+import { painelRolagens } from '../rolagens/rolagens.js';
+import { painelMonstros } from '../monstros/monstros.js';
+
+const ordenar = (ps) => [...ps].sort((a, b) =>
+  (b.iniciativa ?? -Infinity) - (a.iniciativa ?? -Infinity) || a.nome.localeCompare(b.nome, 'pt-BR'));
+const rpc = async (nome, args) => { await exec(db.rpc(nome, args)); atualizar(); };
+
+// Ajustes de vida sem confirmação do banco, por participante. Guardam a chave da
+// operação: "Tentar de novo" repete a mesma e o banco não aplica duas vezes.
+const ajustes = new Map();
+
+function controleVida(participanteId) {
+  const valor = h('input', { type: 'number', min: 1, placeholder: 'Pontos', 'aria-label': 'Pontos de dano ou cura' });
+  const situacao = h('div', { className: 'estado erro', role: 'status' });
+  const nomear = (a) => `${a.delta < 0 ? 'dano' : 'cura'} de ${Math.abs(a.delta)}`;
+
+  function mostrar() {
+    const a = ajustes.get(participanteId);
+    if (!a || a.enviando) { situacao.replaceChildren(a ? `Enviando ${nomear(a)}…` : ''); return; }
+    situacao.replaceChildren(`Sem confirmação: ${nomear(a)}. Pode ou não ter sido aplicado. `,
+      botao('Tentar de novo', enviar),
+      botao('Descartar', () => {
+        if (!confirm(`Descartar? O ${nomear(a)} pode já ter sido aplicado: confira a vida e o histórico antes de repetir.`)) return;
+        ajustes.delete(participanteId); valor.value = ''; mostrar(); atualizar();
+      }));
+  }
+
+  async function enviar() {
+    const a = ajustes.get(participanteId);
+    if (!a || a.enviando) return;
+    a.enviando = true; mostrar();
+    try {
+      await rpc('ajustar_vida_unica', { p_id: participanteId, p_delta: a.delta, p_chave: a.chave });
+      ajustes.delete(participanteId); valor.value = '';
+    } catch (e) {
+      a.enviando = false;
+      // Se uma tentativa anterior ficou sem resposta, outro erro (sessão vencida, por
+      // exemplo) não prova que ela não foi aplicada: a chave é mantida.
+      if (e instanceof ErroDeRede) a.incerto = true;
+      else { if (!a.incerto) ajustes.delete(participanteId); throw e; }
+    } finally { mostrar(); }
+  }
+
+  const aplicar = async (sinal) => {
+    if (ajustes.has(participanteId)) throw new Error('Há um ajuste sem confirmação. Use "Tentar de novo" ou "Descartar".');
+    const n = Number(valor.value);
+    if (!Number.isInteger(n) || n <= 0) throw new Error('Informe um número inteiro maior que zero.');
+    ajustes.set(participanteId, { delta: sinal * n, chave: crypto.randomUUID(), enviando: false });
+    await enviar();
+  };
+
+  mostrar();
+  return { valor, situacao, aplicar };
+}
+
+function cartaoParticipante(p, ehMestre) {
+  const imagem = miniatura('mini');
+  const titulo = h('strong');
+  const info = h('div');
+  const descricao = h('div', { className: 'suave' });
+  const el = h('div', { className: 'cartao participante' },
+    h('div', { className: 'linha' }, imagem.el, h('div', {}, titulo, info, descricao)));
+  let iniciativa, condicoes;
+  if (ehMestre) {
+    iniciativa = campo({ rotulo: 'Iniciativa', valor: p.iniciativa?.toString() ?? '', props: { inputMode: 'numeric' }, confirmar: true,
+      salvar: async (b, n) => {
+        const num = (t) => (t.trim() === '' ? null : Number(t));
+        if (num(n) !== null && !Number.isInteger(num(n))) throw new Error('Use um número inteiro.');
+        const texto = (v) => v?.toString() ?? '';
+        try { return texto(await salvarCampo('participantes', { id: p.id }, 'iniciativa', num(b), num(n))); }
+        catch (e) { throw e instanceof Conflito ? new Conflito(texto(e.atual)) : e; }
+      } });
+    condicoes = campo({ rotulo: 'Condições e efeitos', valor: p.condicoes, confirmar: true,
+      salvar: (b, n) => salvarCampo('participantes', { id: p.id }, 'condicoes', b, n.trim()) });
+    const vida = controleVida(p.id);
+    el.append(h('div', { className: 'linha' }, iniciativa.el, condicoes.el),
+      h('div', { className: 'linha' }, vida.valor, botao('Dano', () => vida.aplicar(-1)), botao('Cura', () => vida.aplicar(1)),
+        botao('Remover', async () => { if (confirm('Remover do combate?')) await rpc('remover_participante', { p_id: p.id }); }, { className: 'perigo' })),
+      vida.situacao);
+  }
+  return {
+    el,
+    atualizar(n) {
+      titulo.textContent = n.nome;
+      info.textContent = `Vida ${n.vida_atual}/${n.vida_max}` +
+        (ehMestre ? '' : ` · Iniciativa ${n.iniciativa ?? '—'}${n.condicoes ? ' · ' + n.condicoes : ''}`);
+      descricao.textContent = n.descricao;
+      imagem.mostrar(n.imagem_id);
+      iniciativa?.atualizar(n.iniciativa?.toString() ?? '');
+      condicoes?.atualizar(n.condicoes);
+    },
+  };
+}
+
+export function abaCombate(perfil) {
+  const ehMestre = perfil.papel === 'mestre';
+  const rolagens = painelRolagens(ehMestre);
+  const monstros = ehMestre ? painelMonstros() : null;
+
+  // ----- combate ativo -----
+  const titulo = h('h2');
+  const participantes = h('div');
+  const eventos = h('ul', { className: 'historico' });
+  const addSel = h('select', { 'aria-label': 'Adicionar participante' });
+  const anotacao = h('input', { placeholder: 'Acontecimento relevante', maxLength: 1200 });
+  let combateId = null, listarP = null;
+  const ativo = h('section', {}, titulo, participantes,
+    ehMestre ? [
+      h('div', { className: 'linha' }, addSel, botao('Adicionar ao combate', async () => {
+        const [tipo, id] = addSel.value.split(':');
+        if (!id) throw new Error('Nada para adicionar.');
+        await rpc('adicionar_participante', { p_combate: combateId,
+          p_personagem: tipo === 'p' ? id : null, p_monstro: tipo === 'm' ? id : null });
+      })),
+      h('div', { className: 'linha' }, anotacao, botao('Registrar', async () => {
+        if (!anotacao.value.trim()) throw new Error('Escreva o acontecimento.');
+        await exec(db.from('eventos_combate').insert({ combate_id: combateId, texto: anotacao.value.trim() }));
+        anotacao.value = ''; atualizar();
+      })),
+      botao('Encerrar combate', async () => {
+        if (confirm('Encerrar o combate? Ele fica no histórico e não pode ser reaberto.')) await rpc('encerrar_combate', { p_id: combateId });
+      }, { className: 'perigo' }),
+    ] : null,
+    h('h3', {}, 'Acontecimentos'), eventos);
+
+  // ----- iniciar -----
+  const nomeCombate = h('input', { placeholder: 'Nome do combate', maxLength: 80 });
+  const escolhas = h('div', { className: 'grade' });
+  const iniciar = h('section', {}, h('h2', {}, 'Iniciar combate'), nomeCombate, escolhas,
+    botao('Iniciar combate', async () => {
+      const marcados = [...escolhas.querySelectorAll('[data-tipo]')];
+      const personagens = marcados.filter((e) => e.dataset.tipo === 'p' && e.checked).map((e) => e.value);
+      const inimigos = marcados.filter((e) => e.dataset.tipo === 'm')
+        .flatMap((e) => Array(Math.min(20, Math.max(0, Number(e.value) || 0))).fill(e.dataset.id));
+      await rpc('iniciar_combate', { p_nome: nomeCombate.value.trim() || 'Combate', p_personagens: personagens, p_monstros: inimigos });
+      nomeCombate.value = ''; escolhas.dataset.ass = '';
+    }));
+  const semCombate = h('p', {}, 'Nenhum combate em andamento.');
+
+  // ----- histórico -----
+  const antigos = h('div');
+  const passado = h('details', {}, h('summary', {}, 'Combates encerrados'), antigos);
+  const listarAntigos = lista(antigos);
+  const cartaoAntigo = (c) => {
+    const corpo = h('div');
+    const d = h('details', { className: 'cartao' }, h('summary', {}, `${c.nome} — ${quando(c.encerrado_em)}`), corpo);
+    d.addEventListener('toggle', async () => {
+      if (!d.open) return;
+      try {
+        const [ps, evs] = await Promise.all([
+          exec(db.from('participantes').select('*').eq('combate_id', c.id)),
+          exec(db.from('eventos_combate').select('*').eq('combate_id', c.id).order('id')),
+        ]);
+        corpo.replaceChildren(h('h3', {}, 'Participantes'),
+          h('ul', {}, ordenar(ps).map((p) => h('li', {}, `${p.nome}: vida ${p.vida_atual}/${p.vida_max}, iniciativa ${p.iniciativa ?? '—'}${p.condicoes ? ', ' + p.condicoes : ''}`))),
+          h('h3', {}, 'Acontecimentos'),
+          h('ul', { className: 'historico' }, evs.map((e) => h('li', {}, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em))))));
+      } catch (e) { corpo.textContent = 'Não foi possível carregar: ' + e.message; }
+    });
+    return { el: d, atualizar() {} };
+  };
+
+  const el = h('div', {}, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
+  let assinaturaEventos = '';
+
+  async function renderizar() {
+    const [combates, listaMonstros, personagens] = await Promise.all([
+      exec(db.from('combates').select('*').order('iniciado_em', { ascending: false })),
+      ehMestre ? exec(db.from('monstros').select('*').order('nome')) : [],
+      ehMestre ? exec(db.from('personagens').select('id,nome').order('nome')) : [],
+    ]);
+    const atual = combates.find((c) => c.status === 'ativo');
+    ativo.hidden = !atual;
+    semCombate.hidden = Boolean(atual);
+    iniciar.hidden = Boolean(atual);
+    if ((atual?.id || null) !== combateId) {
+      combateId = atual?.id || null;
+      participantes.replaceChildren(); eventos.replaceChildren(); assinaturaEventos = '';
+      listarP = lista(participantes);
+    }
+    listarAntigos(combates.filter((c) => c.status === 'encerrado'), (c) => c.id, cartaoAntigo);
+    monstros?.renderizar(listaMonstros);
+
+    let presentes = [];
+    if (atual) {
+      titulo.textContent = `Combate: ${atual.nome}`;
+      const [ps, evs] = await Promise.all([
+        exec(db.from('participantes').select('*').eq('combate_id', atual.id)),
+        exec(db.from('eventos_combate').select('*').eq('combate_id', atual.id).order('id', { ascending: false }).limit(200)),
+      ]);
+      presentes = ps;
+      listarP(ordenar(ps), (p) => p.id, (p) => cartaoParticipante(p, ehMestre));
+      const nova = `${evs.length}:${evs[0]?.id}`;
+      if (nova !== assinaturaEventos) {
+        assinaturaEventos = nova;
+        eventos.replaceChildren(...evs.map((e) => h('li', {}, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em)))));
+      }
+    }
+    if (ehMestre) {
+      const fora = personagens.filter((p) => !presentes.some((x) => x.personagem_id === p.id));
+      const ops = [...fora.map((p) => [`p:${p.id}`, p.nome]), ...listaMonstros.map((m) => [`m:${m.id}`, `Monstro: ${m.nome}`])];
+      if (addSel.dataset.ass !== JSON.stringify(ops)) {
+        const v = addSel.value;
+        addSel.replaceChildren(...ops.map(([value, t]) => h('option', { value }, t)));
+        addSel.dataset.ass = JSON.stringify(ops);
+        if (ops.some(([o]) => o === v)) addSel.value = v;
+      }
+      const ass = JSON.stringify([personagens, listaMonstros.map((m) => [m.id, m.nome])]);
+      if (escolhas.dataset.ass !== ass && !escolhas.contains(document.activeElement)) {
+        const antes = new Map([...escolhas.querySelectorAll('[data-tipo]')].map((e) => [e.dataset.id || e.value, e.type === 'checkbox' ? e.checked : e.value]));
+        escolhas.dataset.ass = ass;
+        escolhas.replaceChildren(
+          ...personagens.map((p) => h('label', { className: 'marcar' },
+            h('input', { type: 'checkbox', value: p.id, checked: antes.get(p.id) ?? true, 'data-tipo': 'p' }), p.nome)),
+          ...listaMonstros.map((m) => h('label', { className: 'campo' }, h('span', {}, `${m.nome} (quantidade)`),
+            h('input', { type: 'number', min: 0, max: 20, value: antes.get(m.id) ?? 0, 'data-tipo': 'm', 'data-id': m.id }))));
+      }
+    }
+    await rolagens.renderizar();
+  }
+  return { el, renderizar };
+}
