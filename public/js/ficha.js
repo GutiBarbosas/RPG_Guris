@@ -1,0 +1,152 @@
+// Aba Personagem.
+import { db, exec } from '../core/supabase.js';
+import { h, botao, lista } from '../core/dom.js';
+import { campo, haPendencias } from '../core/campo.js';
+import { salvarCampo, salvarVidaMax } from '../core/registro.js';
+import { miniatura, seletorImagem } from '../core/imagens.js';
+import { atualizar } from '../core/sync.js';
+import { painelAcessos } from '../auth/acessos.js';
+import { painelCampos, camposDaFicha } from '../campos-personalizados/campos.js';
+import { inventario } from '../inventario/inventario.js';
+
+const GRUPOS = [
+  ['Identidade', [['nome', 'Nome'], ['raca', 'Raça'], ['classe', 'Classe'], ['nivel', 'Nível', 'number'], ['xp', 'XP', 'number']]],
+  ['Atributos', [['forca', 'Força', 'number'], ['destreza', 'Destreza', 'number'], ['constituicao', 'Constituição', 'number'],
+    ['inteligencia', 'Inteligência', 'number'], ['sabedoria', 'Sabedoria', 'number'], ['carisma', 'Carisma', 'number']]],
+  ['Combate e recursos', [['vida_atual', 'Vida atual', 'number'], ['vida_max', 'Vida máxima', 'number'], ['defesa', 'Defesa', 'number'], ['dinheiro', 'Dinheiro', 'number']]],
+  ['Habilidades e perícias', [['habilidades', 'Habilidades', 'textarea'], ['pericias', 'Perícias', 'textarea']]],
+  ['História e descrição', [['historia', 'História', 'textarea'], ['descricao', 'Descrição', 'textarea']]],
+];
+const ROTULOS = Object.fromEntries([...GRUPOS.flatMap(([, c]) => c.map(([k, r]) => [k, r])),
+  ['imagem', 'Imagem'], ['inventario', 'Inventário']]);
+
+function painelPermissoes() {
+  const corpo = h('div', { className: 'grade' });
+  const el = h('details', {}, h('summary', {}, 'Campos da ficha que o jogador pode editar'), corpo);
+  const listar = lista(corpo);
+  return {
+    el,
+    renderizar(perms) {
+      const ordem = Object.keys(ROTULOS);
+      listar([...perms].sort((a, b) => ordem.indexOf(a.campo) - ordem.indexOf(b.campo)), (p) => p.campo, (p) => {
+        const c = campo({ rotulo: ROTULOS[p.campo], tipo: 'checkbox', valor: p.jogador_edita,
+          salvar: async (_, novo) => {
+            const r = await exec(db.from('permissoes_campos').update({ jogador_edita: novo }).eq('campo', p.campo).select().single());
+            return r.jogador_edita;
+          } });
+        return { el: c.el, atualizar: (n) => c.atualizar(n.jogador_edita) };
+      });
+    },
+  };
+}
+
+function ficha(id, ehMestre) {
+  const imagem = miniatura();
+  const enviar = seletorImagem(async (imagemId) => {
+    const atual = await exec(db.from('personagens').select('imagem_id').eq('id', id).single());
+    await salvarCampo('personagens', { id }, 'imagem_id', atual.imagem_id, imagemId);
+    atualizar();
+  });
+  const campos = {};
+  let dados;
+  const criarSecoes = (p) => GRUPOS.map(([titulo, cols]) => {
+    const grade = h('div', { className: cols[0][2] === 'textarea' ? '' : 'grade' },
+      cols.map(([coluna, rotulo, tipo]) => {
+        campos[coluna] = campo({ rotulo, tipo, valor: p[coluna], salvar: (b, n) => (coluna === 'vida_max' ? salvarVidaMax('personagens', id, b, n)
+          : salvarCampo('personagens', { id }, coluna, b, n)) });
+        return campos[coluna].el;
+      }));
+    return h('section', {}, h('h2', {}, titulo), titulo === 'Identidade' ? [imagem.el, enviar] : null, grade);
+  });
+  const extras = camposDaFicha(id, ehMestre);
+  const inv = inventario(id);
+  const el = h('div');
+  return {
+    el,
+    renderizar({ personagem, perms, defs, valores, itens }) {
+      if (!dados) el.append(...criarSecoes(personagem), extras.el, inv.el);
+      dados = personagem;
+      const pode = (c) => ehMestre || perms.some((p) => p.campo === c && p.jogador_edita);
+      for (const [coluna, c] of Object.entries(campos)) { c.atualizar(personagem[coluna]); c.travar(!pode(coluna)); }
+      imagem.mostrar(personagem.imagem_id);
+      enviar.hidden = !pode('imagem');
+      extras.renderizar(defs, valores);
+      inv.renderizar(itens, pode('inventario'));
+    },
+  };
+}
+
+export function abaPersonagem(perfil) {
+  const ehMestre = perfil.papel === 'mestre';
+  const el = h('div');
+  const acessos = ehMestre ? painelAcessos() : null;
+  const permissoes = ehMestre ? painelPermissoes() : null;
+  const defsPainel = ehMestre ? painelCampos() : null;
+  const seletor = h('select', { 'aria-label': 'Ficha' });
+  const dono = h('select', { 'aria-label': 'Jogador sem ficha' });
+  const area = h('div');
+  const vazio = h('p');
+  let selecionado = null, atualFicha = null, idFicha = null;
+
+  const criar = botao('Criar ficha', async () => {
+    selecionado = await exec(db.rpc('criar_personagem', { p_dono: ehMestre ? dono.value : null }));
+    atualizar();
+  });
+  const apagar = botao('Excluir ficha', async () => {
+    if (!confirm('Excluir esta ficha, o inventário, os valores e o Sussurro do Mestre dela? Não há como desfazer.')) return;
+    await exec(db.from('personagens').delete().eq('id', idFicha));
+    selecionado = null; atualizar();
+  }, { className: 'perigo' });
+  const topo = h('div', { className: 'linha' }, ehMestre ? [seletor, dono] : null, criar, ehMestre ? apagar : null);
+
+  seletor.addEventListener('change', () => {
+    if (haPendencias() && !confirm('Há alterações ainda não salvas nesta ficha. Trocar mesmo assim?')) { seletor.value = idFicha; return; }
+    selecionado = seletor.value; atualizar();
+  });
+  if (ehMestre) el.append(acessos.el, permissoes.el, defsPainel.el);
+  el.append(topo, vazio, area);
+
+  async function renderizar() {
+    const [personagens, perms, defs, perfis] = await Promise.all([
+      exec(db.from('personagens').select('id,dono_id,nome').order('nome')),
+      exec(db.from('permissoes_campos').select('*')),
+      exec(db.from('campos_personalizados').select('*').order('criado_em')),
+      ehMestre ? exec(db.from('perfis').select('*').order('criado_em')) : [],
+    ]);
+    if (ehMestre) {
+      acessos.renderizar(perfis);
+      permissoes.renderizar(perms);
+      defsPainel.renderizar(defs);
+      const nomes = new Map(perfis.map((p) => [p.id, p.nome]));
+      opcoes(seletor, personagens.map((p) => [p.id, `${p.nome} — ${nomes.get(p.dono_id) || '?'}`]));
+      const semFicha = perfis.filter((p) => p.papel === 'jogador' && p.ativo && !personagens.some((c) => c.dono_id === p.id));
+      opcoes(dono, semFicha.map((p) => [p.id, p.nome]));
+      dono.hidden = criar.hidden = semFicha.length === 0;
+      seletor.hidden = apagar.hidden = personagens.length === 0;
+    }
+    if (!personagens.some((p) => p.id === selecionado)) selecionado = personagens[0]?.id || null;
+    if (ehMestre && selecionado) seletor.value = selecionado;
+    if (!ehMestre) criar.hidden = personagens.length > 0;
+    vazio.textContent = selecionado ? '' : (ehMestre ? 'Nenhuma ficha ainda. Libere um jogador e crie a ficha dele.' : 'Você ainda não tem uma ficha.');
+    if (selecionado !== idFicha) { area.replaceChildren(); atualFicha = null; idFicha = selecionado; }
+    if (!selecionado) return;
+    const [personagem, valores, itens] = await Promise.all([
+      exec(db.from('personagens').select('*').eq('id', selecionado).maybeSingle()),
+      exec(db.from('valores_campos').select('*').eq('personagem_id', selecionado)),
+      exec(db.from('itens').select('*').eq('personagem_id', selecionado).order('criado_em')),
+    ]);
+    if (!personagem || selecionado !== idFicha) return;
+    if (!atualFicha) { atualFicha = ficha(selecionado, ehMestre); area.replaceChildren(atualFicha.el); }
+    atualFicha.renderizar({ personagem, perms, defs, valores, itens });
+  }
+  return { el, renderizar };
+}
+
+function opcoes(select, pares) {
+  const assinatura = JSON.stringify(pares);
+  if (select.dataset.ass === assinatura) return;
+  const valor = select.value;
+  select.replaceChildren(...pares.map(([v, t]) => h('option', { value: v }, t)));
+  select.dataset.ass = assinatura;
+  if (pares.some(([v]) => v === valor)) select.value = valor;
+}
