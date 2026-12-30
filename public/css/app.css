@@ -122,8 +122,9 @@ nav button[aria-selected="true"], .abas button[aria-selected="true"] { backgroun
 .com-dica { display: grid; grid-template-columns: minmax(0, 1fr) 22px; gap: 4px; align-items: center; }
 
 /* Cena ilustrativa do combate */
-.cena { position: relative; aspect-ratio: 1672 / 941; background: url(../img/cena/fundo.webp) center / 100% 100%; overflow: hidden; border-radius: 6px; }
-.cena img { position: absolute; image-rendering: pixelated; user-select: none; }
+.cena { position: relative; aspect-ratio: 1672 / 941; background: url(../img/cena/fundo-praca.webp) center / 100% 100%; overflow: hidden; border-radius: 6px; }
+.cena img { position: absolute; user-select: none; }
+.cena img.pixel { image-rendering: pixelated; }
 .cena img[draggable="false"] { -webkit-user-drag: none; }
 .cena img.sel { outline: 2px dashed #fff; }
 .cena img { touch-action: none; }
@@ -223,3 +224,9 @@ nav button[aria-selected="true"], .abas button[aria-selected="true"] { backgroun
 .dado button { margin: 0 3px; }
 @keyframes girar { to { transform: rotate(360deg); } }
 .ficha .cartaz > .ajuda { background: transparent; color: #4a2f16; border-color: #4a2f16; }
+
+/* Personagens prontos da cena */
+.galeria { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.galeria span { flex-basis: 100%; }
+.galeria button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 110px; }
+.galeria img { width: 90px; height: 100px; object-fit: contain; }
