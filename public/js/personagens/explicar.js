@@ -46,14 +46,18 @@ export function fontes(chave, p, cat, itens = []) {
     if (v < 0 && (!pior || v < pior[1])) pior = [e.nome, v];
     if (v !== undefined && (!melhor || v > melhor[1])) melhor = [e.nome, v];
   }
-  return [...partes, ...(melhor && melhor[1] > 0 ? [melhor] : []), ...(pior ? [pior] : [])];
+  return [...partes, ...(melhor && melhor[1] > 0 ? [melhor] : []), ...(pior ? [pior] : []), ...doMestre(chave, p)];
 }
+
+/** Bônus que o mestre lançou, cada um com o seu motivo. */
+export const doMestre = (chave, p) => (p.bonus_mestre ?? []).filter((b) => b.chave === chave).map((b) => [`do mestre: ${b.motivo}`, b.valor]);
 
 export function contaAtributo(k, p, cat) {
   const classe = cat.classes.find((c) => c.id === p.classe_id), raca = cat.racas.find((r) => r.id === p.raca_id);
   return conta([['base', 10], ['dos seus pontos', p.distribuicao?.[k] ?? 0],
     [`da classe ${classe?.nome ?? ''}`, p.attr_classe === k ? 2 : 0],
-    [`da raça ${raca?.nome ?? ''}`, p.attr_raca === k ? 1 : 0], ['de evolução', p.melhorias?.[k] ?? 0]]);
+    [`da raça ${raca?.nome ?? ''}`, p.attr_raca === k ? 1 : 0], ['de evolução', p.melhorias?.[k] ?? 0], ...doMestre(k, p)]
+    .concat(p[k] === 18 ? [['(o máximo de um atributo é 18)', 0]] : []));
 }
 
 /** PV, Vigor, DEF e iniciativa, com as partes de cada um. */
@@ -75,7 +79,7 @@ export function derivados(p, cat, itens) {
 // Se a conta daqui divergir do banco, mostra a diferença em vez de esconder.
 const fechar = (d, oficial) => conta(oficial === d.total ? d.partes : [...d.partes, ['de outros ajustes', oficial - d.total]]);
 
-const GANHOS = { 2: 'uma perícia treinada', 3: 'habilidade de classe e Técnica Especial', 4: '+2 pontos de atributo', 5: 'especialização de classe',
+export const GANHOS = { 2: 'uma perícia treinada', 3: 'habilidade de classe e Técnica Especial', 4: '+2 pontos de atributo', 5: 'especialização de classe',
   6: 'habilidade de classe', 7: 'habilidade de classe e Técnica Avançada', 8: '+2 pontos de atributo', 9: 'especialista em uma perícia', 10: 'habilidade máxima' };
 
 /** Liga os balões dos campos da ficha. */
@@ -127,5 +131,5 @@ export function textoPericia(s, p, grau) {
     ['De onde vem', [`${sinal(mod)} de ${ATRIBUTO[s.atributo].nome}`,
       grau ? `${sinal(grau)} ${grau === 4 ? 'de especialista' : 'de treino'}` : 'sem treino nesta perícia',
       cansaco ? `${cansaco} de Cansaço` : null, veneno ? `${veneno} de Envenenamento` : null].filter(Boolean)],
-    [null, `Ao rolar: D10 ${sinal(total)} contra a dificuldade escolhida.`]] });
+    [null, `Clique na perícia para rolar D10 ${sinal(total)}. A dificuldade é o mestre quem diz.`]] });
 }
