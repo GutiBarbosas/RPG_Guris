@@ -11,6 +11,16 @@ export const SUGESTAO = {
   atirador: { destreza: 4, constituicao: 2, sabedoria: 2 }, navegador: { sabedoria: 4, destreza: 2, constituicao: 2 },
   medico: { inteligencia: 4, constituicao: 2, sabedoria: 2 }, engenheiro: { inteligencia: 4, constituicao: 2, destreza: 2 },
   cozinheiro: { forca: 4, constituicao: 2, destreza: 2 }, musico: { carisma: 4, constituicao: 2, destreza: 2 },
+  capitao: { carisma: 4, forca: 2, constituicao: 2 },
+  arqueologo: { inteligencia: 4, sabedoria: 2, constituicao: 2 },
+  carpinteiro: { forca: 4, constituicao: 2, inteligencia: 2 },
+  timoneiro: { sabedoria: 4, forca: 2, constituicao: 2 },
+  samurai: { forca: 4, constituicao: 3, destreza: 1 },
+  ninja: { destreza: 4, constituicao: 2, carisma: 2 },
+  agente: { destreza: 4, forca: 2, constituicao: 2 },
+  cientista: { inteligencia: 4, constituicao: 2, destreza: 2 },
+  domador: { carisma: 4, sabedoria: 2, constituicao: 2 },
+  ladrao: { destreza: 4, carisma: 2, constituicao: 2 },
 };
 
 export function criacao() {
@@ -43,7 +53,7 @@ export function criacao() {
   function hipotetico() {
     const atr = Object.fromEntries(ATRIBUTOS.map(([k]) => [k, 10 + e.pontos[k] + bonus(k)]));
     return { ...ctx.p, ...atr, classe_id: e.classe, raca_id: e.raca, attr_classe: e.aClasse, attr_raca: e.aRaca,
-      distribuicao: e.pontos, melhorias: {}, bonus_mestre: [], especializacao_id: null, efeitos: {} };
+      distribuicao: e.pontos, melhorias: {}, especializacao_id: null, efeitos: {} };
   }
 
   function habilidade(x, quando = `Nível ${x.nivel}`) {
