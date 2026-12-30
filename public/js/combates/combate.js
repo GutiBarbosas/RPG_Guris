@@ -7,6 +7,8 @@ import { miniatura } from '../core/imagens.js';
 import { atualizar } from '../core/sync.js';
 import { painelRolagens } from '../rolagens/rolagens.js';
 import { painelMonstros } from '../monstros/monstros.js';
+import { painelTurno } from './acoes.js';
+import { painelCena } from './cena.js';
 
 const ordenar = (ps) => [...ps].sort((a, b) =>
   (b.iniciativa ?? -Infinity) - (a.iniciativa ?? -Infinity) || a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -89,7 +91,8 @@ function cartaoParticipante(p, ehMestre) {
     el,
     atualizar(n) {
       titulo.textContent = n.nome;
-      info.textContent = `Vida ${n.vida_atual}/${n.vida_max}` +
+      el.classList.toggle('da-vez', n.vez === true);
+      info.textContent = `Vida ${n.vida_atual}/${n.vida_max}` + (n.vigor_max ? ` · Vigor ${n.vigor_atual}/${n.vigor_max}` : '') +
         (ehMestre ? '' : ` · Iniciativa ${n.iniciativa ?? '—'}${n.condicoes ? ' · ' + n.condicoes : ''}`);
       descricao.textContent = n.descricao;
       imagem.mostrar(n.imagem_id);
@@ -102,16 +105,18 @@ function cartaoParticipante(p, ehMestre) {
 export function abaCombate(perfil) {
   const ehMestre = perfil.papel === 'mestre';
   const rolagens = painelRolagens(ehMestre);
+  const cena = painelCena(ehMestre);
   const monstros = ehMestre ? painelMonstros() : null;
 
   // ----- combate ativo -----
   const titulo = h('h2');
+  const turno = painelTurno(ehMestre);
   const participantes = h('div');
   const eventos = h('ul', { className: 'historico' });
   const addSel = h('select', { 'aria-label': 'Adicionar participante' });
   const anotacao = h('input', { placeholder: 'Acontecimento relevante', maxLength: 1200 });
   let combateId = null, listarP = null;
-  const ativo = h('section', {}, titulo, participantes,
+  const ativo = h('section', {}, titulo, turno.el, participantes,
     ehMestre ? [
       h('div', { className: 'linha' }, addSel, botao('Adicionar ao combate', async () => {
         const [tipo, id] = addSel.value.split(':');
@@ -167,10 +172,11 @@ export function abaCombate(perfil) {
     return { el: d, atualizar() {} };
   };
 
-  const el = h('div', {}, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
+  const el = h('div', {}, cena.el, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
   let assinaturaEventos = '';
 
   async function renderizar() {
+    await cena.renderizar();
     const [combates, listaMonstros, personagens] = await Promise.all([
       exec(db.from('combates').select('*').order('iniciado_em', { ascending: false })),
       ehMestre ? exec(db.from('monstros').select('*').order('nome')) : [],
@@ -196,7 +202,8 @@ export function abaCombate(perfil) {
         exec(db.from('eventos_combate').select('*').eq('combate_id', atual.id).order('id', { ascending: false }).limit(200)),
       ]);
       presentes = ps;
-      listarP(ordenar(ps), (p) => p.id, (p) => cartaoParticipante(p, ehMestre));
+      listarP(ordenar(ps).map((p) => ({ ...p, vez: p.id === atual.vez })), (p) => p.id, (p) => cartaoParticipante(p, ehMestre));
+      await turno.renderizar(atual, ordenar(ps));
       const nova = `${evs.length}:${evs[0]?.id}`;
       if (nova !== assinaturaEventos) {
         assinaturaEventos = nova;
