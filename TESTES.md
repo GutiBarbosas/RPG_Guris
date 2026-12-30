@@ -112,3 +112,13 @@ npm run test:e2e
 
 - O ajuste de vida sem confirmação não sobrevive ao recarregar a página.
 - "Rolar", "Adicionar item" e "Registrar" ainda podem duplicar se a resposta se perder (fora do Bloco 1).
+
+## Sistema D10 (30/12/2026)
+- `npm test`: 33/33 (banco, API e regras D10).
+- `tests/e2e_d10.py`: 9/9, cinco execuções seguidas (computador e celular 375 px).
+- Atualização sobre banco 002 com dados: ficha e itens idênticos após a 003; nenhuma função nova aberta a `anon`.
+- `tests/e2e.py`: 35/35 com a interface nova em 29/12. Na rodada final, o ambiente deixou de simular queda de rede (o código original falha igual); os 30 cenários restantes passaram.
+- Não testado: projeto Supabase real, Vercel, Realtime real e aparelhos físicos.
+
+## Cena (005)
+33 testes de banco/API e testes de tela aprovados em ambiente local (sem Supabase real e sem Realtime).
