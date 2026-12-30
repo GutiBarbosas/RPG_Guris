@@ -8,14 +8,23 @@ import { atualizar } from '../core/sync.js';
 import { painelAcessos } from '../auth/acessos.js';
 import { painelCampos, camposDaFicha } from '../campos-personalizados/campos.js';
 import { inventario } from '../inventario/inventario.js';
+import { montarLayout } from './layout.js';
+import { sistema, carregarCatalogo } from './sistema.js';
+import { explicarCampos } from './explicar.js';
+import { painelCatalogo } from '../catalogo/catalogo.js';
+import { modificador } from '../regras/regras.js';
+
+// No sistema D10 estes campos são calculados pelo banco e ficam somente leitura.
+const CALCULADOS = ['forca', 'destreza', 'constituicao', 'inteligencia', 'sabedoria', 'carisma', 'vida_max', 'defesa', 'nivel', 'xp', 'raca', 'classe'];
 
 const GRUPOS = [
   ['Identidade', [['nome', 'Nome'], ['raca', 'Raça'], ['classe', 'Classe'], ['nivel', 'Nível', 'number'], ['xp', 'XP', 'number']]],
   ['Atributos', [['forca', 'Força', 'number'], ['destreza', 'Destreza', 'number'], ['constituicao', 'Constituição', 'number'],
     ['inteligencia', 'Inteligência', 'number'], ['sabedoria', 'Sabedoria', 'number'], ['carisma', 'Carisma', 'number']]],
   ['Combate e recursos', [['vida_atual', 'Vida atual', 'number'], ['vida_max', 'Vida máxima', 'number'], ['defesa', 'Defesa', 'number'], ['dinheiro', 'Dinheiro', 'number']]],
-  ['Habilidades e perícias', [['habilidades', 'Habilidades', 'textarea'], ['pericias', 'Perícias', 'textarea']]],
-  ['História e descrição', [['historia', 'História', 'textarea'], ['descricao', 'Descrição', 'textarea']]],
+  ['Habilidades e perícias', [['habilidades', 'Anotações de habilidades', 'textarea'], ['pericias', 'Anotações de perícias', 'textarea']]],
+  ['História e descrição', [['historia', 'História', 'textarea'], ['descricao', 'Descrição', 'textarea'],
+    ['objetivos', 'Objetivos', 'textarea'], ['sonhos', 'Sonhos', 'textarea'], ['caracteristicas', 'Características pessoais', 'textarea']]],
 ];
 const ROTULOS = Object.fromEntries([...GRUPOS.flatMap(([, c]) => c.map(([k, r]) => [k, r])),
   ['imagem', 'Imagem'], ['inventario', 'Inventário']]);
@@ -60,18 +69,34 @@ function ficha(id, ehMestre) {
   });
   const extras = camposDaFicha(id, ehMestre);
   const inv = inventario(id);
+  const sis = sistema(id, ehMestre);
+  const mods = {};
   const el = h('div');
+  let layout;
   return {
     el,
-    renderizar({ personagem, perms, defs, valores, itens }) {
-      if (!dados) el.append(...criarSecoes(personagem), extras.el, inv.el);
+    async renderizar({ personagem, perms, defs, valores, itens, catalogo }) {
+      if (!dados) {
+        const secoes = criarSecoes(personagem);
+        layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, sis, ehMestre });
+        for (const [coluna] of GRUPOS[1][1]) { mods[coluna] = h('strong', { className: 'mod' }); campos[coluna].el.append(mods[coluna]); }
+        el.append(layout.el);
+      }
       dados = personagem;
-      const pode = (c) => ehMestre || perms.some((p) => p.campo === c && p.jogador_edita);
+      const d10 = personagem.sistema === 'd10';
+      const pode = (c) => !(d10 && CALCULADOS.includes(c)) && (ehMestre || perms.some((p) => p.campo === c && p.jogador_edita));
+      for (const [coluna, m] of Object.entries(mods)) {
+        const n = modificador(personagem[coluna]);
+        m.textContent = d10 ? `mod ${n >= 0 ? '+' : ''}${n}` : '';
+      }
       for (const [coluna, c] of Object.entries(campos)) { c.atualizar(personagem[coluna]); c.travar(!pode(coluna)); }
+      layout.atualizar(personagem);
       imagem.mostrar(personagem.imagem_id);
       enviar.hidden = !pode('imagem');
       extras.renderizar(defs, valores);
       inv.renderizar(itens, pode('inventario'));
+      explicarCampos(campos, personagem, catalogo);
+      await sis.renderizar(personagem, catalogo);
     },
   };
 }
@@ -103,7 +128,7 @@ export function abaPersonagem(perfil) {
     if (haPendencias() && !confirm('Há alterações ainda não salvas nesta ficha. Trocar mesmo assim?')) { seletor.value = idFicha; return; }
     selecionado = seletor.value; atualizar();
   });
-  if (ehMestre) el.append(acessos.el, permissoes.el, defsPainel.el);
+  if (ehMestre) el.append(acessos.el, permissoes.el, defsPainel.el, painelCatalogo().el);
   el.append(topo, vazio, area);
 
   async function renderizar() {
@@ -130,14 +155,15 @@ export function abaPersonagem(perfil) {
     vazio.textContent = selecionado ? '' : (ehMestre ? 'Nenhuma ficha ainda. Libere um jogador e crie a ficha dele.' : 'Você ainda não tem uma ficha.');
     if (selecionado !== idFicha) { area.replaceChildren(); atualFicha = null; idFicha = selecionado; }
     if (!selecionado) return;
-    const [personagem, valores, itens] = await Promise.all([
+    const [personagem, valores, itens, catalogo] = await Promise.all([
       exec(db.from('personagens').select('*').eq('id', selecionado).maybeSingle()),
       exec(db.from('valores_campos').select('*').eq('personagem_id', selecionado)),
       exec(db.from('itens').select('*').eq('personagem_id', selecionado).order('criado_em')),
+      carregarCatalogo(),
     ]);
     if (!personagem || selecionado !== idFicha) return;
     if (!atualFicha) { atualFicha = ficha(selecionado, ehMestre); area.replaceChildren(atualFicha.el); }
-    atualFicha.renderizar({ personagem, perms, defs, valores, itens });
+    await atualFicha.renderizar({ personagem, perms, defs, valores, itens, catalogo });
   }
   return { el, renderizar };
 }
