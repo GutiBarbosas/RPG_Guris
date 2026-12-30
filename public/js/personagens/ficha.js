@@ -11,6 +11,7 @@ import { inventario } from '../inventario/inventario.js';
 import { montarLayout } from './layout.js';
 import { sistema, carregarCatalogo } from './sistema.js';
 import { explicarCampos } from './explicar.js';
+import { cartazProcurado, trilhaNiveis, controlesMestre } from './cartaz.js';
 import { painelCatalogo } from '../catalogo/catalogo.js';
 import { modificador } from '../regras/regras.js';
 
@@ -65,20 +66,25 @@ function ficha(id, ehMestre) {
           : salvarCampo('personagens', { id }, coluna, b, n)) });
         return campos[coluna].el;
       }));
-    return h('section', {}, h('h2', {}, titulo), titulo === 'Identidade' ? [imagem.el, enviar] : null, grade);
+    return h('section', {}, h('h2', {}, titulo), titulo === 'Identidade' ? enviar : null, grade);
   });
   const extras = camposDaFicha(id, ehMestre);
   const inv = inventario(id);
   const sis = sistema(id, ehMestre);
   const mods = {};
   const el = h('div');
+  const cartaz = cartazProcurado(imagem.el);
+  const trilha = trilhaNiveis();
+  const mestreFicha = ehMestre ? controlesMestre(id) : null;
   let layout;
   return {
     el,
-    async renderizar({ personagem, perms, defs, valores, itens, catalogo }) {
+    async renderizar({ personagem, perms, defs, valores, itens, catalogo, recompensas, bonus }) {
+      personagem.bonus_mestre = bonus;
       if (!dados) {
         const secoes = criarSecoes(personagem);
-        layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, sis, ehMestre });
+        layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, sis, ehMestre,
+          cartaz: cartaz.el, trilha: trilha.el, mestreFicha: mestreFicha?.el });
         for (const [coluna] of GRUPOS[1][1]) { mods[coluna] = h('strong', { className: 'mod' }); campos[coluna].el.append(mods[coluna]); }
         el.append(layout.el);
       }
@@ -94,8 +100,11 @@ function ficha(id, ehMestre) {
       imagem.mostrar(personagem.imagem_id);
       enviar.hidden = !pode('imagem');
       extras.renderizar(defs, valores);
-      inv.renderizar(itens, pode('inventario'));
+      inv.renderizar(itens, pode('inventario'), catalogo.equipamentos);
       explicarCampos(campos, personagem, catalogo, itens);
+      cartaz.atualizar(personagem, recompensas);
+      trilha.atualizar(personagem, catalogo);
+      mestreFicha?.atualizar(personagem, bonus);
       await sis.renderizar(personagem, catalogo, itens);
     },
   };
@@ -155,15 +164,17 @@ export function abaPersonagem(perfil) {
     vazio.textContent = selecionado ? '' : (ehMestre ? 'Nenhuma ficha ainda. Libere um jogador e crie a ficha dele.' : 'Você ainda não tem uma ficha.');
     if (selecionado !== idFicha) { area.replaceChildren(); atualFicha = null; idFicha = selecionado; }
     if (!selecionado) return;
-    const [personagem, valores, itens, catalogo] = await Promise.all([
+    const [personagem, valores, itens, catalogo, recompensas, bonus] = await Promise.all([
       exec(db.from('personagens').select('*').eq('id', selecionado).maybeSingle()),
       exec(db.from('valores_campos').select('*').eq('personagem_id', selecionado)),
       exec(db.from('itens').select('*').eq('personagem_id', selecionado).order('criado_em')),
       carregarCatalogo(),
+      exec(db.from('recompensas').select('*').eq('personagem_id', selecionado).order('id', { ascending: false }).limit(8)),
+      exec(db.from('bonus_mestre').select('*').eq('personagem_id', selecionado).order('id')),
     ]);
     if (!personagem || selecionado !== idFicha) return;
     if (!atualFicha) { atualFicha = ficha(selecionado, ehMestre); area.replaceChildren(atualFicha.el); }
-    await atualFicha.renderizar({ personagem, perms, defs, valores, itens, catalogo });
+    await atualFicha.renderizar({ personagem, perms, defs, valores, itens, catalogo, recompensas, bonus });
   }
   return { el, renderizar };
 }

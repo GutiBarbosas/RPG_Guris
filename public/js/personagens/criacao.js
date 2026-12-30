@@ -43,7 +43,7 @@ export function criacao() {
   function hipotetico() {
     const atr = Object.fromEntries(ATRIBUTOS.map(([k]) => [k, 10 + e.pontos[k] + bonus(k)]));
     return { ...ctx.p, ...atr, classe_id: e.classe, raca_id: e.raca, attr_classe: e.aClasse, attr_raca: e.aRaca,
-      distribuicao: e.pontos, melhorias: {}, especializacao_id: null, efeitos: {} };
+      distribuicao: e.pontos, melhorias: {}, bonus_mestre: [], especializacao_id: null, efeitos: {} };
   }
 
   function habilidade(x, quando = `Nível ${x.nivel}`) {

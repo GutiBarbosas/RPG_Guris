@@ -3,15 +3,15 @@ import { h } from '../core/dom.js';
 
 const caixa = (titulo, ...filhos) => h('section', {}, h('h2', {}, titulo), ...filhos);
 
-export function montarLayout({ secoes, campos, extras, inventario, sis, ehMestre }) {
+export function montarLayout({ secoes, campos, extras, inventario, sis, ehMestre, cartaz, trilha, mestreFicha }) {
   const [identidade, atributos, recursos, habilidades, historia] = secoes;
   const selo = h('span', { className: 'selo', title: 'Nível' });
   const barra = h('i');
   recursos.append(h('div', { className: 'barra' }, barra), sis.recursos);
 
-  habilidades.prepend(sis.progresso, sis.habilidades);
+  habilidades.prepend(trilha, sis.progresso, sis.habilidades);
   const paineis = [['Habilidades', habilidades], ['Inventário', inventario], ['História', historia]];
-  if (ehMestre) paineis.push(['Mestre', caixa('Ações do mestre', sis.mestre)]);
+  if (ehMestre) paineis.push(['Mestre', caixa('Ações do mestre', mestreFicha, sis.mestre)]);
   const botoes = paineis.map(([nome], i) => h('button', { type: 'button', role: 'tab', onclick: () => abrir(i) }, nome));
   function abrir(i) {
     try { sessionStorage.setItem('aba-ficha', i); } catch { /* armazenamento indisponível */ }
@@ -25,7 +25,7 @@ export function montarLayout({ secoes, campos, extras, inventario, sis, ehMestre
   try { inicial = Number(sessionStorage.getItem('aba-ficha')) || 0; } catch { /* idem */ }
   abrir(paineis[inicial] ? inicial : 0);
 
-  identidade.append(h('div', { className: 'moldura' }, identidade.querySelector('img.retrato'), selo));
+  identidade.append(h('div', { className: 'moldura' }, cartaz, selo));
   const el = h('div', { className: 'ficha' },
     h('div', { className: 'modos' }, sis.topo),
     h('div', { className: 'f-id' }, identidade),

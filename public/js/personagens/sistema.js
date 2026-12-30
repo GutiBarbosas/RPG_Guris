@@ -6,7 +6,8 @@ import { atualizar } from '../core/sync.js';
 import { balao } from '../core/balao.js';
 import { textoPericia, derivados, conta, sinal } from './explicar.js';
 import { criacao } from './criacao.js';
-import { ATRIBUTOS, DIFICULDADES, XP_NIVEL, modificador } from '../regras/regras.js';
+import { painelDado } from './dado.js';
+import { ATRIBUTOS, XP_NIVEL, modificador } from '../regras/regras.js';
 
 export const NOME_ATRIBUTO = Object.fromEntries(ATRIBUTOS);
 const ORIGEM = { classe: 'Classe', especializacao: 'Especialização', raca: 'Raça', tecnica: 'Técnicas especiais', fruta: 'Akuma no Mi', haki: 'Haki' };
@@ -48,18 +49,12 @@ export async function carregarCatalogo() {
 export function sistema(id, ehMestre) {
   const montar = criacao(), aviso = h('p', { className: 'suave' }), topo = h('div', {}, aviso, montar.el), recursos = bloco(), pericias = bloco(), habilidades = bloco(),
     progresso = bloco(), condicoes = bloco(), extrato = bloco(), mestre = bloco();
-  const resultado = h('p', { role: 'status', className: 'resultado' });
-  const dificuldade = selecao('Dificuldade', DIFICULDADES.map(([n, v]) => [v, `${n} (${v})`]), 11);
-
-  async function testar(alvo) {
-    const r = await rpc('testar', { p_id: id, p_alvo: alvo, p_dificuldade: Number(dificuldade.value) });
-    resultado.textContent = `D10 ${r.resultados[0]} ${sinal(r.modificador)} = ${r.total} — ${r.descricao}`;
-  }
+  const dado = painelDado(id, () => pericias.el);
 
   return {
     topo, recursos: recursos.el, habilidades: habilidades.el, progresso: progresso.el,
     condicoes: condicoes.el, extrato: extrato.el, mestre: mestre.el,
-    pericias: h('div', {}, rotulado('Dificuldade do teste', dificuldade), resultado, pericias.el),
+    pericias: h('div', {}, h('p', { className: 'suave' }, 'Passe o mouse no ? para ver a conta. Clique no nome para rolar o D10.'), pericias.el),
     async renderizar(p, cat, itens) {
       const d10 = p.sistema === 'd10';
       const virgem = p.sistema === 'livre' && p.nivel === 1 && p.xp === 0 && ATRIBUTOS.every(([k]) => p[k] === 10);
@@ -98,11 +93,11 @@ export function sistema(id, ehMestre) {
           cat.pericias.filter((s) => s.grupo === grupo).map((s) => {
             const g = grau.get(s.id) || 0;
             const linha = h('div', { className: 'com-dica' }, botao(`${s.nome} ${sinal(modificador(p[s.atributo]) + g)}${g === 4 ? ' ★★' : g === 2 ? ' ★' : ''}`,
-              () => testar(s.id), { className: 'pericia' }));
+              () => dado.rolar(s.id, s.nome), { className: 'pericia' }));
             balao(linha, s.nome, textoPericia(s, p, g));
             return linha;
           }))).concat(h('h3', {}, 'Testes de atributo'), ...ATRIBUTOS.map(([k, n]) =>
-          botao(`${n} ${sinal(modificador(p[k]))}`, () => testar(k), { className: 'pericia' })))
+          botao(`${n} ${sinal(modificador(p[k]))}`, () => dado.rolar(k, n), { className: 'pericia' })))
         : h('p', { className: 'suave' }, 'Disponível depois de montar o personagem.')));
 
       habilidades.desenhar([habs, p.fruta_id, cat.frutas], () => {
