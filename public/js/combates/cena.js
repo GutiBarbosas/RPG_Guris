@@ -1,4 +1,4 @@
-// Cena ilustrativa: todos veem; só o mestre importa, arrasta e remove.
+// Cena ilustrativa: todos veem; o mestre edita tudo; o jogador, só o próprio personagem.
 import { db, exec } from '../core/supabase.js';
 import { h, botao } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
@@ -35,7 +35,10 @@ async function preparar(arquivo) {
   throw new Error('A imagem é grande demais.');
 }
 
-export function painelCena(ehMestre) {
+export function painelCena(perfil) {
+  const ehMestre = perfil.papel === 'mestre';
+  const meu = (p) => p.dono_id === perfil.id;
+  let minha = null;
   const palco = h('div', { className: 'cena' });
   const situacao = h('p', { className: 'estado erro', role: 'status' });
   const pecas = new Map();
@@ -46,12 +49,12 @@ export function painelCena(ehMestre) {
   function selecionar(id) {
     selecionada = id;
     pecas.forEach((img, k) => img.classList.toggle('sel', k === id));
-    if (remover) remover.disabled = !id;
+    if (ehMestre) remover.disabled = !id;
   }
 
   function criar(p, dados) {
     const img = h('img', { src: dados, alt: p.nome, title: p.nome, draggable: false });
-    if (ehMestre) img.onpointerdown = (ev) => {
+    if (ehMestre || meu(p)) img.onpointerdown = (ev) => {
       ev.preventDefault(); selecionar(p.id); arrastando = p.id;
       img.setPointerCapture(ev.pointerId);
       let px = ev.clientX, py = ev.clientY, { x, y } = img.peca, moveu = false;
@@ -75,12 +78,13 @@ export function painelCena(ehMestre) {
 
   async function renderizar() {
     try {
-      const lista = await exec(tabela().select('id,nome,lado,x,y,h'));
+      const lista = await exec(tabela().select('id,nome,lado,x,y,h,dono_id'));
       const novas = lista.filter((p) => !pecas.has(p.id)).map((p) => p.id);
       const dados = novas.length ? await exec(tabela().select('id,dados').in('id', novas)) : [];
       for (const d of dados) {
         const img = criar(lista.find((p) => p.id === d.id), d.dados);
         pecas.set(d.id, img); palco.append(img);
+        if (!ehMestre && meu(img.peca = lista.find((p) => p.id === d.id))) img.style.zIndex = 1;
       }
       for (const p of lista) {
         const img = pecas.get(p.id);
@@ -90,6 +94,8 @@ export function painelCena(ehMestre) {
         img.remove(); pecas.delete(id);
         if (selecionada === id) selecionar(null);
       }
+      minha = lista.find(meu) || null;
+      if (!ehMestre) remover.disabled = !minha;
       situacao.textContent = '';
     } catch (e) { situacao.textContent = 'Cena indisponível: ' + e.message; }
   }
@@ -110,15 +116,35 @@ export function painelCena(ehMestre) {
     return h('label', { className: 'campo' }, h('span', {}, rotulo), entrada);
   }
 
+  // Jogador: um só personagem. Trocar a imagem mantém a posição.
+  function meuArquivo() {
+    const entrada = h('input', { type: 'file', accept: 'image/*' });
+    entrada.onchange = async () => {
+      const arquivo = entrada.files[0];
+      if (!arquivo) return;
+      entrada.disabled = true;
+      try {
+        const nova = { nome: arquivo.name.slice(0, 120), lado: 'jogador', dados: await preparar(arquivo),
+          dono_id: perfil.id, x: minha?.x ?? 8, y: minha?.y ?? 70, h: minha?.h ?? 24 };
+        await exec(tabela().delete().eq('dono_id', perfil.id));
+        await exec(tabela().insert(nova));
+      } catch (e) { alert('Imagem não salva: ' + e.message); }
+      entrada.value = ''; entrada.disabled = false; atualizar();
+    };
+    return h('label', { className: 'campo' }, h('span', {}, 'Meu personagem (PNG)'), entrada);
+  }
+
   const remover = ehMestre ? botao('Remover selecionado', async () => {
     await exec(tabela().delete().eq('id', selecionada)); selecionar(null); atualizar();
-  }, { disabled: true }) : null;
+  }, { disabled: true }) : botao('Remover meu personagem', async () => {
+    await exec(tabela().delete().eq('dono_id', perfil.id)); atualizar();
+  }, { disabled: true });
   const controles = ehMestre ? h('div', { className: 'linha' },
     importar('jogador', 'Importar jogador'), importar('inimigo', 'Importar inimigo'), remover,
     botao('Limpar cena', async () => {
       if (!confirm('Remover todos os personagens da cena?')) return;
       await exec(tabela().delete().not('id', 'is', null)); atualizar();
-    }, { className: 'perigo' })) : null;
+    }, { className: 'perigo' })) : h('div', { className: 'linha' }, meuArquivo(), remover);
 
   return { el: h('section', {}, palco, controles, situacao), renderizar };
 }

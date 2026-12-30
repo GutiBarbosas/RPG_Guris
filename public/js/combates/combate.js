@@ -105,7 +105,7 @@ function cartaoParticipante(p, ehMestre) {
 export function abaCombate(perfil) {
   const ehMestre = perfil.papel === 'mestre';
   const rolagens = painelRolagens(ehMestre);
-  const cena = painelCena(ehMestre);
+  const cena = painelCena(perfil);
   const monstros = ehMestre ? painelMonstros() : null;
 
   // ----- combate ativo -----
