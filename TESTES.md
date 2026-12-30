@@ -122,3 +122,9 @@ npm run test:e2e
 
 ## Cena (005)
 33 testes de banco/API e testes de tela aprovados em ambiente local (sem Supabase real e sem Realtime).
+
+## Balões e criação em 4 passos (30/12/2026)
+- `tests/e2e_d10.py`: 12/12. `tests/e2e.py`: 35/35 (uma rodada anterior falhou num passo de salvamento; a repetição passou).
+- `npm test`: 32/33. A falha é `config.test.mjs`, que exige `public/js/config.js` (gerado no build, fora do pacote).
+- Conta dos balões (PV, Vigor, DEF, iniciativa) comparada com o banco: 1600 comparações, 0 diferenças.
+- Não testado: Supabase real, Vercel, Safari/iPhone e aparelhos físicos.

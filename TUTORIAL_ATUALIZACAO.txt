@@ -1,0 +1,37 @@
+ATUALIZAÇÃO: ficha em pixel, um personagem por jogador, balões e criação em 4 passos
+(leva do pacote "rpg-ficha-cena" direto para a versão atual)
+
+ANTES: se possível, faça um backup do banco.
+
+1) SUPABASE > SQL Editor > New query  (faça primeiro)
+   a) Cole TODO o conteúdo de supabase/ATUALIZACAO_UNICA.sql e clique em Run.
+      O resultado deve ser: cena_ok = true.
+      Se aparecer aviso de operação destrutiva, pare e me mande o aviso.
+   b) Confira o sistema D10:
+      select to_regclass('public.classes') is not null as tem_003;
+      Se der false: rode 003_sistema_d10.sql e depois 004_balanceamento.sql.
+      Se der true, rode:
+      select descricao like 'Dano da arma%' as tem_004
+        from public.habilidades where id = 'tecnica_1';
+      Se der false: rode só o 004_balanceamento.sql.
+      (Os dois arquivos ficam em supabase/migrations.)
+
+2) GITHUB
+   a) Extraia rpg-so-o-que-mudou.zip no computador.
+   b) Abra o repositório NA PÁGINA INICIAL (raiz) > Add file > Upload files.
+   c) Selecione tudo o que foi extraído (3 pastas e 3 arquivos) e ARRASTE junto.
+      Arraste as pastas, não os arquivos de dentro delas.
+   d) Confira que os nomes aparecem com o caminho (ex.: public/js/core/balao.js).
+   e) Commit changes. Não apague nada do que já está lá.
+
+3) VERCEL: espere o deploy ficar "Ready". Todos apertam Ctrl+F5.
+
+4) CONFIRA
+   - Ficha com molduras douradas e letras em pixel.
+   - Passe o mouse em "Força" (no celular, toque no "?"): aparece o balão.
+   - Jogador com ficha não montada: "Monte seu personagem em 4 passos".
+   - Combate (jogador): campo "Meu personagem (PNG)".
+   ATENÇÃO: em "Refazer personagem (mestre)", confirmar apaga perícias extras
+   e escolhas de evolução.
+
+Se algo falhar, volte o deploy anterior na Vercel.
