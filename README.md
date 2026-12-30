@@ -100,3 +100,5 @@ A ficha tem balões (mouse ou toque no "?") que explicam para que serve cada nú
 Migração 005. Imagem ilustrativa na aba Combate: todos veem; só o mestre importa, arrasta e remove. Sem efeito nas regras.
 
 006: cada jogador controla um único personagem na cena; o mestre edita todos.
+
+.
