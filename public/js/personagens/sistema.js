@@ -6,8 +6,8 @@ import { atualizar } from '../core/sync.js';
 import { balao } from '../core/balao.js';
 import { textoPericia, derivados, conta, sinal } from './explicar.js';
 import { criacao } from './criacao.js';
-import { painelDado } from './dado.js';
-import { ATRIBUTOS, XP_NIVEL, modificador } from '../regras/regras.js';
+import { trilha } from './trilha.js';
+import { ATRIBUTOS, DIFICULDADES, XP_NIVEL, modificador } from '../regras/regras.js';
 
 export const NOME_ATRIBUTO = Object.fromEntries(ATRIBUTOS);
 const ORIGEM = { classe: 'Classe', especializacao: 'Especialização', raca: 'Raça', tecnica: 'Técnicas especiais', fruta: 'Akuma no Mi', haki: 'Haki' };
@@ -49,12 +49,18 @@ export async function carregarCatalogo() {
 export function sistema(id, ehMestre) {
   const montar = criacao(), aviso = h('p', { className: 'suave' }), topo = h('div', {}, aviso, montar.el), recursos = bloco(), pericias = bloco(), habilidades = bloco(),
     progresso = bloco(), condicoes = bloco(), extrato = bloco(), mestre = bloco();
-  const dado = painelDado(id, () => pericias.el);
+  const resultado = h('p', { role: 'status', className: 'resultado' });
+  const dificuldade = selecao('Dificuldade', DIFICULDADES.map(([n, v]) => [v, `${n} (${v})`]), 11);
+
+  async function testar(alvo) {
+    const r = await rpc('testar', { p_id: id, p_alvo: alvo, p_dificuldade: Number(dificuldade.value) });
+    resultado.textContent = `D10 ${r.resultados[0]} ${sinal(r.modificador)} = ${r.total} — ${r.descricao}`;
+  }
 
   return {
     topo, recursos: recursos.el, habilidades: habilidades.el, progresso: progresso.el,
     condicoes: condicoes.el, extrato: extrato.el, mestre: mestre.el,
-    pericias: h('div', {}, h('p', { className: 'suave' }, 'Passe o mouse no ? para ver a conta. Clique no nome para rolar o D10.'), pericias.el),
+    pericias: h('div', {}, rotulado('Dificuldade do teste', dificuldade), resultado, pericias.el),
     async renderizar(p, cat, itens) {
       const d10 = p.sistema === 'd10';
       const virgem = p.sistema === 'livre' && p.nivel === 1 && p.xp === 0 && ATRIBUTOS.every(([k]) => p[k] === 10);
@@ -62,12 +68,13 @@ export function sistema(id, ehMestre) {
       aviso.textContent = !ehMestre && !virgem && p.sistema === 'livre' ? 'Ficha em modo livre. Peça ao mestre para montá-la no sistema D10.' : '';
       aviso.hidden = !aviso.textContent;
       if (!montar.el.hidden) montar.atualizar({ p, cat, itens, confirmar: (escolhas) => rpc('montar_personagem', { p_id: id, ...escolhas }) });
-      const [profs, habs, hakis, pend, trans] = await Promise.all([
+      const [profs, habs, hakis, pend, trans, tecs] = await Promise.all([
         exec(db.from('proficiencias').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('habilidades_de', { p_id: id })) : [],
         exec(db.from('haki_personagem').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('pendencias', { p_id: id })) : null,
         exec(db.from('transacoes').select('*').eq('personagem_id', id).order('id', { ascending: false }).limit(10)),
+        exec(db.from('tecnicas_nivel').select('*').eq('personagem_id', id)),
       ]);
       const grau = new Map(profs.map((x) => [x.pericia_id, x.grau]));
       const nomeHaki = (i) => cat.haki_tipos.find((t) => t.id === i)?.nome ?? i;
@@ -93,16 +100,23 @@ export function sistema(id, ehMestre) {
           cat.pericias.filter((s) => s.grupo === grupo).map((s) => {
             const g = grau.get(s.id) || 0;
             const linha = h('div', { className: 'com-dica' }, botao(`${s.nome} ${sinal(modificador(p[s.atributo]) + g)}${g === 4 ? ' ★★' : g === 2 ? ' ★' : ''}`,
-              () => dado.rolar(s.id, s.nome), { className: 'pericia' }));
+              () => testar(s.id), { className: 'pericia' }));
             balao(linha, s.nome, textoPericia(s, p, g));
             return linha;
           }))).concat(h('h3', {}, 'Testes de atributo'), ...ATRIBUTOS.map(([k, n]) =>
-          botao(`${n} ${sinal(modificador(p[k]))}`, () => dado.rolar(k, n), { className: 'pericia' })))
+          botao(`${n} ${sinal(modificador(p[k]))}`, () => testar(k), { className: 'pericia' })))
         : h('p', { className: 'suave' }, 'Disponível depois de montar o personagem.')));
 
-      habilidades.desenhar([habs, p.fruta_id, cat.frutas], () => {
+      habilidades.desenhar([habs, p.fruta_id, cat.frutas, tecs, p.nivel], () => {
+        const pontos = p.nivel - 1 - tecs.reduce((s, t) => s + (t.nivel === 2 ? 1 : 3), 0);
+        const melhorar = (x) => {
+          if (!d10 || ['passivo', 'narrativo'].includes(x.efeito.tipo)) return null;
+          const n = (tecs.find((t) => t.habilidade_id === x.id)?.nivel ?? 1) + 1;
+          if (n > 3 || p.nivel < (n === 2 ? 4 : 7) || pontos < n - 1) return null;
+          return botao(`Melhorar para ${n === 2 ? 'II' : 'III'} (${n - 1} pt)`, () => rpc('melhorar_habilidade', { p_id: id, p_hab: x.id }));
+        };
         const fruta = cat.frutas.find((f) => f.id === p.fruta_id);
-        return Object.entries(ORIGEM).map(([origem, titulo]) => {
+        return [h('p', {}, `Pontos de técnica: ${pontos}`), ...Object.entries(ORIGEM).map(([origem, titulo]) => {
           const l = habs.filter((x) => x.origem === origem);
           if (!l.length) return null;
           return h('div', {}, h('h3', {}, origem === 'fruta' && fruta ? `${titulo}: ${fruta.nome} (${fruta.categoria})` : titulo),
@@ -110,11 +124,11 @@ export function sistema(id, ehMestre) {
             l.map((x) => h('div', { className: 'cartao' }, h('strong', {}, x.nome),
               h('span', { className: 'suave' }, ` nível ${x.nivel}${x.vigor ? ` · ${x.vigor} de Vigor` : ''}${x.efeito.tipo === 'passivo' ? ' · passiva' : ''}`),
               h('div', {}, x.descricao),
-              h('div', { className: 'suave' }, `Vem de: ${titulo}, ${origem === 'haki' ? 'domínio' : 'nível'} ${x.nivel}`))));
-        });
+              h('div', { className: 'suave' }, `Vem de: ${titulo}, ${origem === 'haki' ? 'domínio' : 'nível'} ${x.nivel}`), melhorar(x))));
+        })];
       });
 
-      progresso.desenhar([d10, p.nivel, p.xp, pend, profs, p.classe_id, ATRIBUTOS.map(([k]) => p[k])], () => {
+      progresso.desenhar([d10, p.nivel, p.xp, pend, profs, p.classe_id, p.raca_id, p.fruta_id, ATRIBUTOS.map(([k]) => p[k])], () => {
         if (!d10) return null;
         const prox = XP_NIVEL[p.nivel];
         const escolha = (tipo, texto, pares) => {
@@ -127,7 +141,7 @@ export function sistema(id, ehMestre) {
           escolha('pericia', 'Nova perícia treinada', cat.pericias.filter((s) => !grau.has(s.id)).map((s) => [s.id, s.nome])),
           escolha('atributo', '+1 em atributo', ATRIBUTOS.filter(([k]) => p[k] < 18)),
           escolha('especializacao', 'Especialização de classe', cat.habilidades.filter((x) => x.origem === 'especializacao' && x.dono === p.classe_id).map((x) => [x.id, `${x.nome}: ${x.descricao}`])),
-          escolha('expertise', 'Tornar-se especialista', cat.pericias.filter((s) => grau.get(s.id) === 2).map((s) => [s.id, s.nome]))];
+          escolha('expertise', 'Tornar-se especialista', cat.pericias.filter((s) => grau.get(s.id) === 2).map((s) => [s.id, s.nome])), trilha(p, cat)];
       });
 
       condicoes.desenhar([p.efeitos, cat.condicoes], () => {
@@ -144,7 +158,7 @@ export function sistema(id, ehMestre) {
         h('ul', { className: 'historico' }, trans.map((t) => h('li', {}, `${t.valor > 0 ? '+' : ''}${t.valor} (saldo ${t.saldo}) `,
           h('span', { className: 'suave' }, quando(t.criado_em)))))) : null);
 
-      mestre.desenhar(ehMestre ? [d10, p.fruta_id, cat.frutas, cat.equipamentos.length, profs, hakis] : [], () => {
+      mestre.desenhar(ehMestre ? [d10, p.nivel, p.fruta_id, cat.frutas, cat.equipamentos.length, profs, hakis] : [], () => {
         if (!ehMestre) return null;
         if (!d10) return h('p', { className: 'suave' }, 'Monte o personagem no sistema D10 para usar estas ações.');
         const xp = h('input', { type: 'number', value: 50, 'aria-label': 'XP a conceder' });
@@ -158,6 +172,10 @@ export function sistema(id, ehMestre) {
         const cond = selecao('Condição', cat.condicoes.map((c) => [c.id, c.nome]));
         return [
           h('div', { className: 'linha' }, xp, botao('Conceder XP', () => rpc('conceder_xp', { p_id: id, p_xp: Number(xp.value) }))),
+          h('div', { className: 'linha' }, botao('Tirar 1 nível', async () => {
+            if (p.nivel <= 1) return;
+            if (confirm(`Voltar para o nível ${p.nivel - 1}? As escolhas dos níveis perdidos serão desfeitas.`)) await rpc('definir_nivel', { p_id: id, p_nivel: p.nivel - 1 });
+          })),
           h('div', { className: 'linha' }, fruta, botao('Definir fruta', async () => {
             const troca = p.fruta_id && fruta.value && fruta.value !== p.fruta_id;
             if (troca && !confirm('O personagem já tem uma fruta. Substituir por regra especial do mestre?')) return;
