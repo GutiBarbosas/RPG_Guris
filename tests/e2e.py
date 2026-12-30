@@ -81,7 +81,7 @@ def main():
 
             expect(campo(j, 'Força')).not_to_be_editable(); expect(campo(j, 'Nível')).not_to_be_editable()
             expect(j.locator('summary', has_text='Campos personalizados')).to_have_count(0); ok('campos travados e menus do mestre ausentes para a jogadora')
-            preencher(campo(j, 'Nome'), 'Aria'); preencher(campo(j, 'Raça'), 'Elfa'); preencher(campo(j, 'História'), 'Nasceu no porto.')
+            preencher(campo(j, 'Nome'), 'Aria'); preencher(campo(j, 'Raça'), 'Elfa'); j.get_by_role('tab', name='História').click(); preencher(campo(j, 'História'), 'Nasceu no porto.')
             j.reload(); expect(campo(j, 'Nome')).to_have_value('Aria'); expect(campo(j, 'História')).to_have_value('Nasceu no porto.')
             ok('salvamento automático confirmado e persistido após recarregar')
             j.locator('input[type=file]').set_input_files(str(png))
@@ -107,6 +107,7 @@ def main():
             preencher(mx, '30'); expect(campo(j, 'Vida máxima')).to_have_value('30')
 
             cj.set_offline(True)
+            j.get_by_role('tab', name='História').click(); m.get_by_role('tab', name='História').click()
             h = campo(j, 'História'); h.fill('Versão da jogadora'); h.blur()
             expect(estado(h)).to_contain_text('NÃO SALVO'); ok('falha de conexão fica visível e o texto é mantido')
             preencher(campo(m, 'História'), 'Versão do mestre')
@@ -127,6 +128,7 @@ def main():
             preencher(campo(j, 'Sanidade'), '7'); expect(campo(m, 'Sanidade')).to_have_value('7'); ok('campo personalizado: criar, liberar, preencher e sincronizar')
             preencher(campo(def_campo, 'Nome'), 'Lucidez'); expect(campo(j, 'Lucidez')).to_have_value('7'); ok('campo personalizado renomeado')
 
+            j.get_by_role('tab', name='Inventário').click(); m.get_by_role('tab', name='Inventário').click()
             j.get_by_placeholder('Nome do item').fill('Corda'); botao(j, 'Adicionar item').click()
             expect(campo(j, 'Item')).to_have_value('Corda'); preencher(campo(j, 'Qtd.'), '3'); campo(j, 'Equipado').check()
             expect(campo(m, 'Qtd.')).to_have_value('3'); expect(campo(m, 'Equipado')).to_be_checked(); ok('inventário: adicionar, editar e sincronizar')

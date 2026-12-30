@@ -75,7 +75,7 @@ export async function iniciar(porta = 54400, portaRest = 54401) {
       }
       const arquivo = path.join(raiz, 'public', url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
       if (!arquivo.startsWith(path.join(raiz, 'public')) || !fs.existsSync(arquivo)) { res.writeHead(404); return res.end(); }
-      const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+      const tipos = { '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
       res.writeHead(200, { ...cabecalhos, 'content-type': tipos[path.extname(arquivo)] });
       res.end(fs.readFileSync(arquivo));
     } catch (e) { json(500, { message: e.message }); }
