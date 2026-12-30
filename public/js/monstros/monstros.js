@@ -7,7 +7,8 @@ import { miniatura, seletorImagem } from '../core/imagens.js';
 import { atualizar } from '../core/sync.js';
 
 const COLUNAS = [['nome', 'Nome'], ['vida_atual', 'Vida atual', 'number'], ['vida_max', 'Vida máxima', 'number'],
-  ['defesa', 'Defesa', 'number'], ['ataque', 'Ataque'], ['dano', 'Dano'], ['descricao', 'Descrição (pública no combate)', 'textarea'],
+  ['defesa', 'Defesa', 'number'], ['ataque', 'Ataque (anotação)'], ['dano', 'Dano (anotação)'],
+  ['bonus_ataque', 'Bônus de ataque D10', 'number'], ['dano_base', 'Dano fixo', 'number'], ['resistencia', 'Resistência/iniciativa', 'number'], ['descricao', 'Descrição (pública no combate)', 'textarea'],
   ['habilidades', 'Habilidades (privado)', 'textarea'], ['observacoes', 'Observações (privado)', 'textarea']];
 
 export function painelMonstros() {
