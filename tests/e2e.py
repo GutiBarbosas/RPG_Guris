@@ -84,7 +84,7 @@ def main():
             preencher(campo(j, 'Nome'), 'Aria'); preencher(campo(j, 'Raça'), 'Elfa'); j.get_by_role('tab', name='História').click(); preencher(campo(j, 'História'), 'Nasceu no porto.')
             j.reload(); expect(campo(j, 'Nome')).to_have_value('Aria'); expect(campo(j, 'História')).to_have_value('Nasceu no porto.')
             ok('salvamento automático confirmado e persistido após recarregar')
-            j.locator('input[type=file]').set_input_files(str(png))
+            j.locator('input[type=file]').first.set_input_files(str(png))
             expect(j.locator('img.retrato')).to_be_visible(); ok('envio da imagem do personagem')
 
             preencher(campo(m, 'Força'), '18'); preencher(campo(m, 'Vida máxima'), '30'); preencher(campo(m, 'Vida atual'), '30')
