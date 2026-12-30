@@ -3,11 +3,15 @@ import { db, exec } from '../core/supabase.js';
 import { h, botao } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
 
+const FUNDOS = [['fundo-canal', 'Cidade do canal'], ['fundo-cerejeiras', 'Vila das cerejeiras'], ['fundo-praca', 'Praça da fonte']];
+const PRONTOS = [['jog-lutador', 'Lutador'], ['jog-espadachim', 'Espadachim']];
+const ALTURA = 30; // altura de um personagem novo, em % do cenário
+
 // Apaga fundo liso ligado às bordas e reduz mantendo a transparência.
 async function preparar(arquivo) {
   if (!/^image\/(png|jpeg|webp|gif)$/.test(arquivo.type)) throw new Error('Use PNG, JPG, WEBP ou GIF.');
   const bmp = await createImageBitmap(arquivo);
-  for (const lado of [512, 384, 256]) {
+  for (const lado of [1024, 768, 512, 384, 256]) {
     const e = Math.min(1, lado / Math.max(bmp.width, bmp.height));
     const w = Math.max(1, Math.round(bmp.width * e)), alt = Math.max(1, Math.round(bmp.height * e));
     const c = h('canvas', { width: w, height: alt }), g = c.getContext('2d');
@@ -54,6 +58,8 @@ export function painelCena(perfil) {
 
   function criar(p, dados) {
     const img = h('img', { src: dados, alt: p.nome, title: p.nome, draggable: false });
+    // Só os sprites antigos, em pixel art, ficam sem suavização.
+    if (/^img\/cena\/(?!jog-)/.test(dados)) img.classList.add('pixel');
     if (ehMestre || meu(p)) img.onpointerdown = (ev) => {
       ev.preventDefault(); selecionar(p.id); arrastando = p.id;
       img.setPointerCapture(ev.pointerId);
@@ -76,8 +82,19 @@ export function painelCena(perfil) {
     return img;
   }
 
+  const fundo = ehMestre ? h('select', {}, FUNDOS.map(([v, t]) => h('option', { value: v }, t))) : null;
+  if (fundo) fundo.onchange = async () => {
+    try { await exec(db.from('cena_config').update({ fundo: fundo.value }).eq('id', 1)); situacao.textContent = ''; }
+    catch (e) { situacao.textContent = 'Cenário não salvo: ' + e.message; }
+    atualizar();
+  };
+
   async function renderizar() {
     try {
+      const config = await exec(db.from('cena_config').select('fundo').eq('id', 1).maybeSingle());
+      const escolhido = config?.fundo ?? 'fundo-praca';
+      palco.style.backgroundImage = `url(img/cena/${escolhido}.webp)`;
+      if (fundo && document.activeElement !== fundo) fundo.value = escolhido;
       const lista = await exec(tabela().select('id,nome,lado,x,y,h,dono_id'));
       const novas = lista.filter((p) => !pecas.has(p.id)).map((p) => p.id);
       const dados = novas.length ? await exec(tabela().select('id,dados').in('id', novas)) : [];
@@ -108,7 +125,7 @@ export function painelCena(perfil) {
         for (const arquivo of entrada.files) {
           const k = n++ % 8;
           await exec(tabela().insert({ nome: arquivo.name.slice(0, 120), lado, dados: await preparar(arquivo),
-            x: (lado === 'jogador' ? 8 : 60) + (k % 4) * 8, y: 62 + (k % 4) * 6 + (k > 3 ? 12 : 0), h: 24 }));
+            x: (lado === 'jogador' ? 8 : 60) + (k % 4) * 8, y: 68 + (k % 4) * 6 + (k > 3 ? 8 : 0), h: ALTURA }));
         }
       } catch (e) { alert('Imagem não salva: ' + e.message); }
       entrada.value = ''; atualizar();
@@ -117,22 +134,42 @@ export function painelCena(perfil) {
   }
 
   // Jogador: um só personagem. Trocar a imagem mantém a posição.
+  async function trocarMeu(nome, dados) {
+    const nova = { nome, lado: 'jogador', dados, dono_id: perfil.id, x: minha?.x ?? 8, y: minha?.y ?? 80, h: minha?.h ?? ALTURA };
+    await exec(tabela().delete().eq('dono_id', perfil.id));
+    await exec(tabela().insert(nova));
+  }
+
   function meuArquivo() {
     const entrada = h('input', { type: 'file', accept: 'image/*' });
     entrada.onchange = async () => {
       const arquivo = entrada.files[0];
       if (!arquivo) return;
       entrada.disabled = true;
-      try {
-        const nova = { nome: arquivo.name.slice(0, 120), lado: 'jogador', dados: await preparar(arquivo),
-          dono_id: perfil.id, x: minha?.x ?? 8, y: minha?.y ?? 70, h: minha?.h ?? 24 };
-        await exec(tabela().delete().eq('dono_id', perfil.id));
-        await exec(tabela().insert(nova));
-      } catch (e) { alert('Imagem não salva: ' + e.message); }
+      try { await trocarMeu(arquivo.name.slice(0, 120), await preparar(arquivo)); }
+      catch (e) { alert('Imagem não salva: ' + e.message); }
       entrada.value = ''; entrada.disabled = false; atualizar();
     };
-    return h('label', { className: 'campo' }, h('span', {}, 'Meu personagem (PNG)'), entrada);
+    return h('label', { className: 'campo' }, h('span', {}, 'Ou importe o seu (PNG)'), entrada);
   }
+
+  // Personagens prontos: o jogador troca o seu; o mestre coloca mais um na cena.
+  const galeria = h('div', { className: 'galeria' }, h('span', {}, ehMestre ? 'Colocar jogador pronto' : 'Escolha o seu personagem'),
+    PRONTOS.map(([arq, nome]) => {
+      const b = h('button', { type: 'button' }, h('img', { src: `img/cena/${arq}.webp`, alt: '' }), nome);
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const dados = `img/cena/${arq}.webp`;
+          if (ehMestre) {
+            const k = [...pecas.values()].filter((i) => i.peca?.lado === 'jogador').length % 8;
+            await exec(tabela().insert({ nome, lado: 'jogador', dados, x: 6 + (k % 4) * 9, y: 72 + (k % 4) * 6 + (k > 3 ? 6 : 0), h: ALTURA }));
+          } else await trocarMeu(nome, dados);
+        } catch (e) { alert('Personagem não colocado: ' + e.message); }
+        b.disabled = false; atualizar();
+      };
+      return b;
+    }));
 
   const remover = ehMestre ? botao('Remover selecionado', async () => {
     await exec(tabela().delete().eq('id', selecionada)); selecionar(null); atualizar();
@@ -140,11 +177,12 @@ export function painelCena(perfil) {
     await exec(tabela().delete().eq('dono_id', perfil.id)); atualizar();
   }, { disabled: true });
   const controles = ehMestre ? h('div', { className: 'linha' },
+    h('label', { className: 'campo' }, h('span', {}, 'Cenário'), fundo),
     importar('jogador', 'Importar jogador'), importar('inimigo', 'Importar inimigo'), remover,
     botao('Limpar cena', async () => {
       if (!confirm('Remover todos os personagens da cena?')) return;
       await exec(tabela().delete().not('id', 'is', null)); atualizar();
     }, { className: 'perigo' })) : h('div', { className: 'linha' }, meuArquivo(), remover);
 
-  return { el: h('section', {}, palco, controles, situacao), renderizar };
+  return { el: h('section', {}, palco, galeria, controles, situacao), renderizar };
 }
