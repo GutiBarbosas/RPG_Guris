@@ -95,8 +95,8 @@ function ficha(id, ehMestre) {
       enviar.hidden = !pode('imagem');
       extras.renderizar(defs, valores);
       inv.renderizar(itens, pode('inventario'));
-      explicarCampos(campos, personagem, catalogo);
-      await sis.renderizar(personagem, catalogo);
+      explicarCampos(campos, personagem, catalogo, itens);
+      await sis.renderizar(personagem, catalogo, itens);
     },
   };
 }

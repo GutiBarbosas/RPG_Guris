@@ -3,12 +3,13 @@
 import { db, exec } from '../core/supabase.js';
 import { h, botao, quando } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
-import { dica, PERICIA } from './explicar.js';
-import { ATRIBUTOS, DIFICULDADES, XP_NIVEL, PONTOS, modificador, atributosIniciais, pvMaximo, vigorMaximo, defesa } from '../regras/regras.js';
+import { balao } from '../core/balao.js';
+import { textoPericia, derivados, conta, sinal } from './explicar.js';
+import { criacao } from './criacao.js';
+import { ATRIBUTOS, DIFICULDADES, XP_NIVEL, modificador } from '../regras/regras.js';
 
 export const NOME_ATRIBUTO = Object.fromEntries(ATRIBUTOS);
 const ORIGEM = { classe: 'Classe', especializacao: 'Especialização', raca: 'Raça', tecnica: 'Técnicas especiais', fruta: 'Akuma no Mi', haki: 'Haki' };
-const sinal = (n) => (n >= 0 ? `+${n}` : String(n));
 const rpc = async (nome, args) => { const r = await exec(db.rpc(nome, args)); atualizar(); return r; };
 export const selecao = (rotulo, pares, valor) => {
   const s = h('select', { 'aria-label': rotulo }, pares.map(([v, t]) => h('option', { value: v }, t)));
@@ -44,66 +45,8 @@ export async function carregarCatalogo() {
   return Object.fromEntries(nomes.map((n, i) => [n, dados[i]]));
 }
 
-function criacao(id, p, cat, ehMestre) {
-  const virgem = p.sistema === 'livre' && p.nivel === 1 && p.xp === 0 && ATRIBUTOS.every(([k]) => p[k] === 10);
-  if (!ehMestre && !virgem) {
-    return p.sistema === 'livre' ? h('p', { className: 'suave' }, 'Ficha em modo livre. Peça ao mestre para montá-la no sistema D10.') : null;
-  }
-  const classe = selecao('Escolher classe', cat.classes.map((c) => [c.id, c.nome]), p.classe_id ?? undefined);
-  const raca = selecao('Escolher raça', cat.racas.map((r) => [r.id, r.nome]), p.raca_id ?? 'humano');
-  const aClasse = h('select', { 'aria-label': 'Bônus da classe (+2)' });
-  const aRaca = h('select', { 'aria-label': 'Bônus da raça (+1)' });
-  const pontos = Object.fromEntries(ATRIBUTOS.map(([k, n]) => [k,
-    h('input', { type: 'number', min: 0, max: 4, value: p.distribuicao?.[k] ?? 0, 'aria-label': `Pontos: ${n}` })]));
-  const info = h('div', { className: 'cartao' });
-  const previa = h('p', { role: 'status' });
-  const dist = () => Object.fromEntries(ATRIBUTOS.map(([k]) => [k, Number(pontos[k].value) || 0]));
-
-  function calcular() {
-    const c = cat.classes.find((x) => x.id === classe.value);
-    const gastos = Object.values(dist()).reduce((a, b) => a + b, 0);
-    try {
-      const a = atributosIniciais(dist(), aClasse.value, aRaca.value);
-      previa.textContent = `Prévia: ${ATRIBUTOS.map(([k, n]) => `${n} ${a[k]} (${sinal(modificador(a[k]))})`).join(' · ')} — antes das passivas: PV ${pvMaximo(c.pv, a.constituicao, 1)}, Vigor ${vigorMaximo(c.vigor, a.constituicao, a.sabedoria, 1)}, DEF ${defesa(a.destreza)}`;
-    } catch (e) { previa.textContent = `${e.message} Restam ${PONTOS - gastos} pontos.`; }
-  }
-  function trocar() {
-    const c = cat.classes.find((x) => x.id === classe.value), r = cat.racas.find((x) => x.id === raca.value);
-    const opcoes = (s, l) => { const v = s.value; s.replaceChildren(...l.map((k) => h('option', { value: k }, NOME_ATRIBUTO[k]))); if (l.includes(v)) s.value = v; };
-    opcoes(aClasse, c.atributos); opcoes(aRaca, r.atributos);
-    const habs = (origem, dono) => cat.habilidades.filter((x) => x.origem === origem && x.dono === dono);
-    info.replaceChildren(
-      h('strong', {}, `${c.nome}: `), c.descricao,
-      h('div', {}, `PV base ${c.pv} · Vigor base ${c.vigor} · Treinado em ${c.pericias.map((i) => cat.pericias.find((x) => x.id === i)?.nome).join(', ')}`),
-      h('div', {}, `Vantagem: ${c.vantagens}`), h('div', {}, `Limitação: ${c.limitacoes}`),
-      h('div', { className: 'suave' }, 'Evolução: ' + habs('classe', c.id).map((x) => `nível ${x.nivel} ${x.nome}`).join(' · ')
-        + ' · nível 5: ' + habs('especializacao', c.id).map((x) => x.nome).join(' ou ')),
-      h('hr'), h('strong', {}, `${r.nome}: `), r.descricao,
-      h('div', {}, habs('raca', r.id).map((x) => `${x.nome}: ${x.descricao}`)),
-      r.limitacoes ? h('div', {}, `Limitação: ${r.limitacoes}`) : null);
-    calcular();
-  }
-  for (const s of [classe, raca]) s.addEventListener('change', trocar);
-  for (const s of [aClasse, aRaca, ...Object.values(pontos)]) s.addEventListener('input', calcular);
-  trocar();
-
-  return h('details', { className: 'cartao criacao', open: virgem },
-    h('summary', {}, p.sistema === 'd10' ? 'Refazer personagem (mestre)' : 'Montar personagem no sistema D10'),
-    h('div', { className: 'linha' }, rotulado('Escolher classe', classe), rotulado('Escolher raça', raca)),
-    info,
-    h('div', { className: 'linha' }, rotulado('Bônus da classe (+2)', aClasse), rotulado('Bônus da raça (+1)', aRaca)),
-    h('p', {}, `Distribua ${PONTOS} pontos (base 10, máximo 14 antes dos bônus).`),
-    h('div', { className: 'grade' }, ATRIBUTOS.map(([k, n]) => rotulado(`Pontos: ${n}`, pontos[k]))),
-    previa,
-    botao('Confirmar personagem', async () => {
-      if (p.sistema === 'd10' && !confirm('Refazer apaga perícias extras e escolhas de evolução. Continuar?')) return;
-      await rpc('montar_personagem', { p_id: id, p_classe: classe.value, p_raca: raca.value,
-        p_attr_classe: aClasse.value, p_attr_raca: aRaca.value, p_distribuicao: dist() });
-    }));
-}
-
 export function sistema(id, ehMestre) {
-  const topo = bloco(), recursos = bloco(), pericias = bloco(), habilidades = bloco(),
+  const montar = criacao(), aviso = h('p', { className: 'suave' }), topo = h('div', {}, aviso, montar.el), recursos = bloco(), pericias = bloco(), habilidades = bloco(),
     progresso = bloco(), condicoes = bloco(), extrato = bloco(), mestre = bloco();
   const resultado = h('p', { role: 'status', className: 'resultado' });
   const dificuldade = selecao('Dificuldade', DIFICULDADES.map(([n, v]) => [v, `${n} (${v})`]), 11);
@@ -114,12 +57,16 @@ export function sistema(id, ehMestre) {
   }
 
   return {
-    topo: topo.el, recursos: recursos.el, habilidades: habilidades.el, progresso: progresso.el,
+    topo, recursos: recursos.el, habilidades: habilidades.el, progresso: progresso.el,
     condicoes: condicoes.el, extrato: extrato.el, mestre: mestre.el,
     pericias: h('div', {}, rotulado('Dificuldade do teste', dificuldade), resultado, pericias.el),
-    async renderizar(p, cat) {
+    async renderizar(p, cat, itens) {
       const d10 = p.sistema === 'd10';
-      topo.desenhar([p.sistema, p.classe_id, p.raca_id, p.nivel, p.xp, p.distribuicao, cat], () => criacao(id, p, cat, ehMestre));
+      const virgem = p.sistema === 'livre' && p.nivel === 1 && p.xp === 0 && ATRIBUTOS.every(([k]) => p[k] === 10);
+      montar.el.hidden = !ehMestre && !virgem;
+      aviso.textContent = !ehMestre && !virgem && p.sistema === 'livre' ? 'Ficha em modo livre. Peça ao mestre para montá-la no sistema D10.' : '';
+      aviso.hidden = !aviso.textContent;
+      if (!montar.el.hidden) montar.atualizar({ p, cat, itens, confirmar: (escolhas) => rpc('montar_personagem', { p_id: id, ...escolhas }) });
       const [profs, habs, hakis, pend, trans] = await Promise.all([
         exec(db.from('proficiencias').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('habilidades_de', { p_id: id })) : [],
@@ -130,22 +77,30 @@ export function sistema(id, ehMestre) {
       const grau = new Map(profs.map((x) => [x.pericia_id, x.grau]));
       const nomeHaki = (i) => cat.haki_tipos.find((t) => t.id === i)?.nome ?? i;
 
-      recursos.desenhar([d10, p.vigor_atual, p.vigor_max, p.iniciativa_bonus, p.destreza, hakis], () => d10 && [
+      recursos.desenhar([d10, p.vigor_atual, p.vigor_max, p.iniciativa_bonus, hakis], () => d10 && [
         h('div', { className: 'numeros' },
-          h('div', {}, h('span', {}, 'Vigor'), h('strong', { className: 'vigor' }, `${p.vigor_atual}/${p.vigor_max}`),
-            dica('Vigor: energia para habilidades.', 'Base da classe + nível + maior modificador entre CON e SAB + passivas e equipamento.')),
-          h('div', {}, h('span', {}, 'Iniciativa'), h('strong', {}, sinal(p.iniciativa_bonus)),
-            dica('Iniciativa: ordem dos turnos (D10 + bônus).', `DES ${sinal(modificador(p.destreza))} · passivas/equipamento ${sinal(p.iniciativa_bonus - modificador(p.destreza))}`))),
+          h('div', { className: 'q-vigor' }, h('span', {}, 'Vigor'), h('strong', { className: 'vigor' }, `${p.vigor_atual}/${p.vigor_max}`)),
+          h('div', { className: 'q-iniciativa' }, h('span', {}, 'Iniciativa'), h('strong', {}, sinal(p.iniciativa_bonus)))),
         h('div', { className: 'suave' }, hakis.length ? hakis.map((k) => `${nomeHaki(k.haki_id)} (nível ${k.nivel})`).join(' · ') : 'Haki: ainda não despertado')]);
+      // Os balões são religados a cada leitura para refletir item equipado ou passiva nova.
+      if (d10) {
+        const d = derivados(p, cat, itens);
+        const ligar = (seletor, nome, resumo, chave) => {
+          const q = recursos.el.querySelector(seletor);
+          if (q) balao(q, nome, () => ({ titulo: nome, blocos: [[null, resumo], ['De onde vem', conta(d[chave].partes)]] }));
+        };
+        ligar('.q-vigor', 'Vigor', 'Sua energia: cada habilidade gasta um tanto. Defender recupera 2.', 'vigor_max');
+        ligar('.q-iniciativa', 'Iniciativa', 'Define a ordem dos turnos: D10 + este número.', 'iniciativa_bonus');
+      }
 
-      pericias.desenhar([d10, profs, ATRIBUTOS.map(([k]) => p[k]), cat.pericias], () => (d10
+      pericias.desenhar([d10, profs, ATRIBUTOS.map(([k]) => p[k]), cat.pericias, p.efeitos], () => (d10
         ? [...new Set(cat.pericias.map((s) => s.grupo))].map((grupo) => h('div', {}, h('h3', {}, grupo),
           cat.pericias.filter((s) => s.grupo === grupo).map((s) => {
             const g = grau.get(s.id) || 0;
-            const m = modificador(p[s.atributo]);
-            return h('div', { className: 'com-dica' }, botao(`${s.nome} ${sinal(m + g)}${g === 4 ? ' ★★' : g === 2 ? ' ★' : ''}`,
-              () => testar(s.id), { className: 'pericia', title: `${NOME_ATRIBUTO[s.atributo]}. Toque para rolar.` }),
-            dica(PERICIA[s.id] ?? s.nome, `${NOME_ATRIBUTO[s.atributo]} ${sinal(m)}${g ? ` · ${g === 4 ? 'especialista' : 'treinado'} +${g}` : ' · sem treino'}`));
+            const linha = h('div', { className: 'com-dica' }, botao(`${s.nome} ${sinal(modificador(p[s.atributo]) + g)}${g === 4 ? ' ★★' : g === 2 ? ' ★' : ''}`,
+              () => testar(s.id), { className: 'pericia' }));
+            balao(linha, s.nome, textoPericia(s, p, g));
+            return linha;
           }))).concat(h('h3', {}, 'Testes de atributo'), ...ATRIBUTOS.map(([k, n]) =>
           botao(`${n} ${sinal(modificador(p[k]))}`, () => testar(k), { className: 'pericia' })))
         : h('p', { className: 'suave' }, 'Disponível depois de montar o personagem.')));
