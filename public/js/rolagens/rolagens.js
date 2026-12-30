@@ -4,7 +4,7 @@ import { h, botao, quando } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
 
 export function painelRolagens(ehMestre) {
-  const dado = h('select', { 'aria-label': 'Dado' }, [4, 6, 8, 10, 12, 20, 100].map((d) => h('option', { value: d, selected: d === 20 }, 'D' + d)));
+  const dado = h('select', { 'aria-label': 'Dado' }, [4, 6, 8, 10, 12, 20, 100].map((d) => h('option', { value: d, selected: d === 10 }, 'D' + d)));
   const qtd = h('input', { type: 'number', value: 1, min: 1, max: 20 });
   const mod = h('input', { type: 'number', value: 0, min: -1000, max: 1000 });
   const privada = h('input', { type: 'checkbox' });
@@ -34,7 +34,7 @@ export function painelRolagens(ehMestre) {
       if (nova === assinatura) return;
       assinatura = nova;
       historico.replaceChildren(...linhas.map((r) => h('li', {},
-        h('strong', {}, r.autor_nome), `: ${texto(r)}${r.privada ? ' (privada)' : ''} `,
+        h('strong', {}, r.autor_nome), `: ${texto(r)}${r.descricao ? ' — ' + r.descricao : ''}${r.privada ? ' (privada)' : ''} `,
         h('span', { className: 'suave' }, quando(r.criado_em)))));
     },
   };
