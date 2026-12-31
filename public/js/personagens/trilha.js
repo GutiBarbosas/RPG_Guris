@@ -1,9 +1,12 @@
-// Grade de níveis (1 a 10): o que libera em cada nível para este personagem. Só leitura.
+// Grade de níveis (1 a 20): o que libera em cada nível para este personagem. Só leitura.
 import { h } from '../core/dom.js';
 import { XP_NIVEL } from '../regras/regras.js';
+import { textoPremio } from './explicar.js';
+
+const nivelHaki = (min, d) => (d <= 3 ? min + 2 * (d - 1) : d === 4 ? min + 10 : min + 14);
 
 export function trilha(p, cat) {
-  const linhas = Array.from({ length: 10 }, () => []);
+  const linhas = Array.from({ length: 20 }, () => []);
   const por = (n, texto) => linhas[n - 1]?.push(texto);
   const fruta = cat.frutas.find((f) => f.id === p.fruta_id);
   for (const x of cat.habilidades) {
@@ -12,10 +15,19 @@ export function trilha(p, cat) {
     if (rotulo) por(x.nivel, `${rotulo}: ${x.nome} — ${x.descricao}`);
     if (x.origem === 'haki') {
       const t = cat.haki_tipos.find((k) => k.id === x.dono);
-      if (t) por(t.nivel_minimo + 2 * (x.nivel - 1), `${t.nome} ${x.nivel}: ${x.nome} — ${x.descricao} (o mestre concede)`);
+      if (t) por(nivelHaki(t.nivel_minimo, x.nivel), `${t.nome} ${x.nivel}: ${x.nome} — ${x.descricao} (o mestre concede)`);
     }
   }
-  for (let n = 2; n <= 10; n++) por(n, '+1 ponto de técnica');
+  for (let n = 2; n <= 20; n++) {
+    por(n, '+1 ponto de técnica');
+    const premio = textoPremio(cat, n);
+    if (premio) por(n, premio);
+  }
+  por(11, 'Nova perícia treinada');
+  por(12, '+2 pontos de atributo');
+  por(15, 'Expertise em mais uma perícia');
+  por(16, '+2 pontos de atributo');
+  por(19, 'Nova perícia treinada');
   por(2, 'Nova perícia treinada');
   por(3, 'Arma Wazamono (+1 dano)');
   por(4, '+2 pontos de atributo');

@@ -5,7 +5,7 @@ import { campo } from '../core/campo.js';
 import { salvarCampo } from '../core/registro.js';
 import { atualizar } from '../core/sync.js';
 import { balao } from '../core/balao.js';
-import { GANHOS, sinal } from './explicar.js';
+import { GANHOS, textoPremio, sinal } from './explicar.js';
 import { ATRIBUTOS } from '../regras/regras.js';
 
 const berries = (n) => `฿ ${Number(n).toLocaleString('pt-BR')}`;
@@ -35,7 +35,7 @@ export function cartazProcurado(imagem) {
 
 export function trilhaNiveis() {
   const el = h('div', { className: 'trilha' });
-  const niveis = Array.from({ length: 10 }, (_, i) => h('button', { type: 'button' }, String(i + 1)));
+  const niveis = Array.from({ length: 20 }, (_, i) => h('button', { type: 'button' }, String(i + 1)));
   el.append(...niveis);
   return {
     el,
@@ -45,9 +45,10 @@ export function trilhaNiveis() {
         const n = i + 1;
         b.className = n < p.nivel ? 'feito' : n === p.nivel ? 'atual' : '';
         const habs = cat.habilidades.filter((x) => x.nivel === n && ((x.origem === 'classe' && x.dono === p.classe_id)
-          || x.origem === 'tecnica' || (x.origem === 'raca' && x.dono === p.raca_id)));
+          || x.origem === 'tecnica' || (x.origem === 'raca' && x.dono === p.raca_id) || (x.origem === 'fruta' && x.dono === p.fruta_id)));
         balao(b, `o nível ${n}`, () => ({ titulo: `Nível ${n}${n <= p.nivel ? ' ✔' : ''}`, blocos: [
           GANHOS[n] ? ['Você ganha', GANHOS[n]] : [null, 'O começo da jornada.'],
+          textoPremio(cat, n) ? [null, textoPremio(cat, n)] : null,
           habs.length ? ['Habilidades', habs.map((x) => `${x.nome}: ${x.descricao}`)] : null] }), { interrogacao: false });
       });
     },

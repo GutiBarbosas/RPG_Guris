@@ -42,7 +42,7 @@ function bloco() {
 }
 
 export async function carregarCatalogo() {
-  const nomes = ['classes', 'racas', 'pericias', 'frutas', 'haki_tipos', 'condicoes', 'equipamentos', 'habilidades'];
+  const nomes = ['classes', 'racas', 'pericias', 'frutas', 'haki_tipos', 'condicoes', 'equipamentos', 'habilidades', 'premios_nivel'];
   const consulta = (n) => (n === 'habilidades' ? db.from(n).select('*').order('nivel').order('id') : db.from(n).select('*').order('id'));
   const dados = await Promise.all(nomes.map((n) => exec(consulta(n))));
   return Object.fromEntries(nomes.map((n, i) => [n, dados[i]]));
@@ -162,7 +162,7 @@ export function sistema(id, ehMestre) {
         const xp = h('input', { type: 'number', value: 50, 'aria-label': 'XP a conceder' });
         const fruta = selecao('Akuma no Mi', [['', 'Nenhuma'], ...cat.frutas.map((f) => [f.id, f.nome])], p.fruta_id ?? '');
         const haki = selecao('Haki a ensinar', cat.haki_tipos.map((t) => [t.id, t.nome]));
-        const nivelHaki = selecao('Domínio', [[0, 'Remover'], [1, '1'], [2, '2'], [3, '3']], 1);
+        const nivelHaki = selecao('Domínio', [[0, 'Remover'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], 1);
         const forcar = h('input', { type: 'checkbox' });
         const equip = selecao('Equipamento do catálogo', cat.equipamentos.filter((e) => e.id !== 'desarmado').map((e) => [e.id, `${e.nome} (${e.raridade})`]));
         const per = selecao('Perícia', cat.pericias.map((s) => [s.id, s.nome]));

@@ -46,7 +46,8 @@ export function fontes(chave, p, cat, itens = []) {
     if (v < 0 && (!pior || v < pior[1])) pior = [e.nome, v];
     if (v !== undefined && (!melhor || v > melhor[1])) melhor = [e.nome, v];
   }
-  return [...partes, ...(melhor && melhor[1] > 0 ? [melhor] : []), ...(pior ? [pior] : []), ...doMestre(chave, p)];
+  const premio = (cat.premios_nivel ?? []).reduce((s, x) => s + (x.id <= p.nivel ? x[chave] ?? 0 : 0), 0);
+  return [...partes, ...(premio ? [['dos prêmios de nível', premio]] : []), ...(melhor && melhor[1] > 0 ? [melhor] : []), ...(pior ? [pior] : []), ...doMestre(chave, p)];
 }
 
 /** Bônus que o mestre lançou, cada um com o seu motivo. */
@@ -80,7 +81,15 @@ export function derivados(p, cat, itens) {
 const fechar = (d, oficial) => conta(oficial === d.total ? d.partes : [...d.partes, ['de outros ajustes', oficial - d.total]]);
 
 export const GANHOS = { 2: 'uma perícia treinada', 3: 'habilidade de classe e Técnica Especial', 4: '+2 pontos de atributo', 5: 'especialização de classe',
-  6: 'habilidade de classe', 7: 'habilidade de classe e Técnica Avançada', 8: '+2 pontos de atributo', 9: 'especialista em uma perícia', 10: 'habilidade máxima' };
+  6: 'habilidade de classe', 7: 'habilidade de classe e Técnica Avançada', 8: '+2 pontos de atributo', 9: 'especialista em uma perícia', 10: 'habilidade máxima',
+  11: 'nova perícia treinada', 12: '+2 pontos de atributo', 13: 'poder novo da Akuma no Mi', 14: 'Técnica Suprema', 15: 'mais uma especialidade em perícia',
+  16: '+2 pontos de atributo e Despertar da fruta', 17: 'Haki até o domínio 5 (com o mestre)', 18: 'Técnica Lendária', 19: 'nova perícia treinada', 20: 'golpe definitivo da fruta' };
+
+const PREMIO = [['pv', 'PV (x o multiplicador de HP)'], ['vigor', 'Vigor'], ['def', 'DEF'], ['acerto', 'ataque'], ['dano', 'dano'], ['iniciativa', 'iniciativa'], ['cura', 'cura']];
+export const textoPremio = (cat, n) => {
+  const x = cat.premios_nivel?.find((r) => r.id === n);
+  return x ? `Prêmio “${x.titulo}”: ${PREMIO.filter(([k]) => x[k]).map(([k, t]) => `+${x[k]} ${t}`).join(', ')}` : null;
+};
 
 /** Liga os balões dos campos da ficha. */
 export function explicarCampos(campos, p, cat, itens) {
