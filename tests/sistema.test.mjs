@@ -83,12 +83,12 @@ test('rolagens: D10, modificador, proficiência e resultados naturais', async ()
 });
 
 test('progressão: XP, níveis e escolhas limitadas', async () => {
-  assert.equal(await ok(M.rpc('conceder_xp', { p_id: p1, p_xp: 100 })), nivelPorXp(100));
+  assert.equal(await ok(M.rpc('conceder_xp', { p_id: p1, p_xp: 150 })), nivelPorXp(150));
   const antes = await ficha(p1);
   await ok(J1.rpc('evoluir', { p_id: p1, p_tipo: 'pericia', p_valor: 'medicina' }));
   await erro(J1.rpc('evoluir', { p_id: p1, p_tipo: 'pericia', p_valor: 'historia' }), /Nenhuma escolha/);
   await erro(J1.rpc('evoluir', { p_id: p1, p_tipo: 'atributo', p_valor: 'forca' }), /Nenhuma escolha/);
-  await ok(M.rpc('conceder_xp', { p_id: p1, p_xp: 2600 }));
+  await ok(M.rpc('conceder_xp', { p_id: p1, p_xp: 3850 }));
   let p = await ficha(p1);
   assert.equal(p.nivel, 10); assert.equal(p.vida_max, pvMaximo(16, p.constituicao, 10) + 2); assert.ok(p.vida_max > antes.vida_max);
   for (let i = 0; i < 4; i++) await ok(J1.rpc('evoluir', { p_id: p1, p_tipo: 'atributo', p_valor: i < 2 ? 'forca' : 'constituicao' }));
@@ -110,7 +110,7 @@ test('frutas e Haki: progressão, uma fruta só e anulação por Kairouseki', as
   let habs = await ok(J2.rpc('habilidades_de', { p_id: p2 }));
   assert.deepEqual(habs.filter((h) => h.origem === 'fruta').map((h) => h.nivel), [1]);
   await erro(M.rpc('definir_haki', { p_id: p2, p_haki: 'armamento', p_nivel: 1 }), /nível 3/);
-  await ok(M.rpc('conceder_xp', { p_id: p2, p_xp: 250 }));
+  await ok(M.rpc('conceder_xp', { p_id: p2, p_xp: 375 }));
   await ok(M.rpc('definir_haki', { p_id: p2, p_haki: 'armamento', p_nivel: 1 }));
   habs = await ok(J2.rpc('habilidades_de', { p_id: p2 }));
   assert.ok(habs.some((h) => h.id === 'haki_armamento_1') && !habs.some((h) => h.id === 'haki_armamento_2'));
