@@ -50,7 +50,7 @@ Logia não é invulnerável: reduz 1 de dano e Haki atravessa.
 Haki é concedido pelo mestre: Observação e Armamento do nível 3 (domínio 2 no 5, 3 no 7); Rei do nível 5.
 
 ## Progressão
-XP: 0, 100, 250, 450, 700, 1000, 1350, 1750, 2200, 2700 (níveis 1 a 10).
+XP: 0, 150, 375, 700, 1100, 1500, 2000, 2600, 3300, 4000 (níveis 1 a 10).
 Nível 2 perícia · 3 técnica · 4 e 8 +2 pontos de atributo · 5 especialização · 6 habilidade · 7 técnica avançada · 9 especialista · 10 habilidade máxima.
 
 ## Equipamentos
@@ -59,3 +59,17 @@ O banco recusa itens acima de +1 ataque, +2 dano, +1 DEF (armadura +3), +4 PV, +
 
 ## Balanceamento
 Rode `node scripts/simular.mjs` (modelo simplificado: não cobre todas as classes, frutas, raças e Haki).
+
+## Reação e disputa de dados (013 e 014)
+Dado maior é melhor. Quando um personagem é atacado, o jogador (ou o mestre) escolhe:
+- Defender: D10 + Constituição; se o golpe entrar, −3 de dano (−5 se o dado der 8 ou mais).
+- Desviar: D10 + Destreza + 2; imobilizado não pode. Desviou com 8 ou mais no dado: pode contra-atacar.
+
+Contra-ataque: ataque básico normal, um por personagem por rodada, sem contra do contra.
+Equipamentos e bônus de DEF somam na disputa. O ataque precisa ser maior (empate é da defesa); 10 natural do atacante acerta e 1 natural erra.
+
+Esquiva do mestre (ativada na ficha, só pelo mestre): ao Desviar, tirando 3 ou mais escapa (80%), seja qual for o ataque.
+Intervir: uma vez por rodada, esse personagem entra na frente de um aliado atacado e tenta a própria esquiva.
+
+Monstros defendem sozinhos (D10 + DEF − 7). Ataque em área não pergunta: cada alvo rola D10 + Destreza, sem contra-ataque nem Intervir.
+Vigor só é gasto em habilidades e Haki; defender e desviar não gastam nem recuperam.
