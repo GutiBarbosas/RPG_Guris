@@ -6,6 +6,7 @@ import { salvarCampo, salvarVidaMax } from '../core/registro.js';
 import { miniatura, seletorImagem } from '../core/imagens.js';
 import { atualizar } from '../core/sync.js';
 import { painelDado } from '../personagens/dado.js';
+import { simples } from '../combates/sprites.js';
 
 const NIVEIS = [['muito_fraco', 'Muito fraco'], ['fraco', 'Fraco'], ['igual', 'Mesmo nível'], ['forte', 'Forte'],
   ['muito_forte', 'Muito forte'], ['impossivel', 'Impossível']];
@@ -23,6 +24,11 @@ export function painelMonstros() {
   const corpo = h('div');
   const nome = h('input', { placeholder: 'Nome do novo monstro', maxLength: 80 });
   const resumo = h('summary', {}, 'Monstros');
+  const busca = h('input', { type: 'search', placeholder: 'Buscar monstro pelo nome', 'aria-label': 'Buscar monstro' });
+  const filtrar = () => {
+    for (const c of corpo.children) c.hidden = !simples(c.querySelector('summary')?.textContent).includes(simples(busca.value));
+  };
+  busca.oninput = filtrar;
   // ----- gerador -----
   let combate = null, participantes = [];
   const nomeGerado = h('input', { placeholder: 'Nome do monstro', maxLength: 80 });
@@ -53,7 +59,7 @@ export function painelMonstros() {
     }));
   const el = h('details', {}, resumo, h('h3', {}, 'Encontro contra o grupo'),
     h('p', { className: 'suave' }, 'Usa quem está no combate. Sem combate, inicia um com todas as fichas D10.'), encontro,
-    h('h3', {}, 'Gerar por nível de força'), gerador, corpo, h('div', { className: 'linha' }, nome, botao('Cadastrar monstro', async () => {
+    h('h3', {}, 'Gerar por nível de força'), gerador, busca, corpo, h('div', { className: 'linha' }, nome, botao('Cadastrar monstro', async () => {
     if (!nome.value.trim()) throw new Error('Informe o nome do monstro.');
     await exec(db.from('monstros').insert({ nome: nome.value.trim() }));
     nome.value = ''; atualizar();
@@ -151,6 +157,7 @@ export function painelMonstros() {
       }
       resumo.textContent = `Monstros (${monstros.length})`;
       listar(monstros, (m) => m.id, criar);
+      filtrar();
     },
   };
 }
