@@ -173,7 +173,7 @@ export function abaCombate(perfil) {
     return { el: d, atualizar() {} };
   };
 
-  const el = h('div', {}, cena.el, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
+  const el = h('div', { className: 'batalha' }, cena.el, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
   let assinaturaEventos = '';
 
   async function renderizar() {
@@ -205,12 +205,14 @@ export function abaCombate(perfil) {
       listarP(ordenar(ps).map((p) => ({ ...p, vez: p.id === atual.vez })), (p) => p.id, (p) => cartaoParticipante(p, ehMestre));
       await turno.renderizar(atual, ordenar(ps));
       await encerrar?.renderizar(atual, ordenar(ps));
+      cena.combate(atual, ordenar(ps), evs);
       const nova = `${evs.length}:${evs[0]?.id}`;
       if (nova !== assinaturaEventos) {
         assinaturaEventos = nova;
         eventos.replaceChildren(...evs.map((e) => h('li', { className: classeEvento(e.texto) }, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em)))));
       }
     }
+    if (!atual) cena.combate(null);
     monstros?.renderizar(listaMonstros, atual, presentes, personagens);
     if (ehMestre) {
       const fora = personagens.filter((p) => !presentes.some((x) => x.personagem_id === p.id));

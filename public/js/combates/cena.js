@@ -2,9 +2,10 @@
 import { db, exec } from '../core/supabase.js';
 import { h, botao } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
+import { painelMesa } from './mesa.js';
 
 const FUNDOS = [['fundo-canal', 'Cidade do canal'], ['fundo-cerejeiras', 'Vila das cerejeiras'], ['fundo-praca', 'Praça da fonte']];
-const PRONTOS = [['jog-lutador', 'Lutador'], ['jog-espadachim', 'Espadachim']];
+const PRONTOS = [['jog-lutador', 'Lutador'], ['jog-espadachim', 'Espadachim'], ['jog-mascarado', 'Mascarado']];
 const ALTURA = 30; // altura de um personagem novo, em % do cenário
 
 // Apaga fundo liso ligado às bordas e reduz mantendo a transparência.
@@ -48,12 +49,27 @@ export function painelCena(perfil) {
   const pecas = new Map();
   let selecionada = null, arrastando = null;
   const tabela = () => db.from('cena_pecas');
+  const mesa = painelMesa(palco, pecas);
+  let gente = [];
+  // O mestre diz qual participante é o boneco selecionado.
+  const quem = ehMestre ? h('select', { disabled: true }) : null;
+  if (quem) quem.onchange = async () => {
+    try { await exec(tabela().update({ quem: quem.value || null }).eq('id', selecionada)); situacao.textContent = ''; }
+    catch (e) { situacao.textContent = 'Ligação não salva: ' + e.message; }
+    atualizar();
+  };
+  const listarQuem = () => {
+    if (!quem || document.activeElement === quem) return;
+    const atual = pecas.get(selecionada)?.peca?.quem ?? '';
+    quem.replaceChildren(h('option', { value: '' }, 'Pelo nome do boneco'), ...gente.map((p) => h('option', { value: p.nome }, p.nome)));
+    quem.value = atual; quem.disabled = !selecionada;
+  };
   const posicionar = (img, p) => Object.assign(img.style, { left: p.x + '%', top: (p.y - p.h) + '%', height: p.h + '%' });
 
   function selecionar(id) {
     selecionada = id;
     pecas.forEach((img, k) => img.classList.toggle('sel', k === id));
-    if (ehMestre) remover.disabled = !id;
+    if (ehMestre) { remover.disabled = !id; listarQuem(); }
   }
 
   function criar(p, dados) {
@@ -94,8 +110,10 @@ export function painelCena(perfil) {
       const config = await exec(db.from('cena_config').select('fundo').eq('id', 1).maybeSingle());
       const escolhido = config?.fundo ?? 'fundo-praca';
       palco.style.backgroundImage = `url(img/cena/${escolhido}.webp)`;
+      // Endereço completo: o CSS resolveria um caminho relativo a partir da pasta css/.
+      document.documentElement.style.setProperty('--fundo-cena', `url("${new URL(`img/cena/${escolhido}.webp`, document.baseURI)}")`);
       if (fundo && document.activeElement !== fundo) fundo.value = escolhido;
-      const lista = await exec(tabela().select('id,nome,lado,x,y,h,dono_id'));
+      const lista = await exec(tabela().select('id,nome,lado,x,y,h,dono_id,quem'));
       const novas = lista.filter((p) => !pecas.has(p.id)).map((p) => p.id);
       const dados = novas.length ? await exec(tabela().select('id,dados').in('id', novas)) : [];
       for (const d of dados) {
@@ -112,6 +130,12 @@ export function painelCena(perfil) {
         if (selecionada === id) selecionar(null);
       }
       minha = lista.find(meu) || null;
+      mesa.nomes();
+      // Liga sozinho o boneco do jogador ao nome da ficha dele.
+      if (!ehMestre && minha && !minha.quem) {
+        const f = await exec(db.from('personagens').select('nome').eq('dono_id', perfil.id).limit(1));
+        if (f[0]) await exec(tabela().update({ quem: f[0].nome }).eq('id', minha.id));
+      }
       if (!ehMestre) remover.disabled = !minha;
       situacao.textContent = '';
     } catch (e) { situacao.textContent = 'Cena indisponível: ' + e.message; }
@@ -135,7 +159,7 @@ export function painelCena(perfil) {
 
   // Jogador: um só personagem. Trocar a imagem mantém a posição.
   async function trocarMeu(nome, dados) {
-    const nova = { nome, lado: 'jogador', dados, dono_id: perfil.id, x: minha?.x ?? 8, y: minha?.y ?? 80, h: minha?.h ?? ALTURA };
+    const nova = { nome, lado: 'jogador', dados, dono_id: perfil.id, x: minha?.x ?? 8, y: minha?.y ?? 80, h: minha?.h ?? ALTURA, quem: minha?.quem ?? null };
     await exec(tabela().delete().eq('dono_id', perfil.id));
     await exec(tabela().insert(nova));
   }
@@ -178,11 +202,16 @@ export function painelCena(perfil) {
   }, { disabled: true });
   const controles = ehMestre ? h('div', { className: 'linha' },
     h('label', { className: 'campo' }, h('span', {}, 'Cenário'), fundo),
-    importar('jogador', 'Importar jogador'), importar('inimigo', 'Importar inimigo'), remover,
+    importar('jogador', 'Importar jogador'), importar('inimigo', 'Importar inimigo'),
+    h('label', { className: 'campo' }, h('span', {}, 'Este boneco é'), quem), remover,
     botao('Limpar cena', async () => {
       if (!confirm('Remover todos os personagens da cena?')) return;
       await exec(tabela().delete().not('id', 'is', null)); atualizar();
     }, { className: 'perigo' })) : h('div', { className: 'linha' }, meuArquivo(), remover);
 
-  return { el: h('section', {}, palco, galeria, controles, situacao), renderizar };
+  const combate = (atual, participantes = [], eventos = []) => {
+    gente = participantes; listarQuem();
+    mesa.renderizar(atual, participantes, eventos);
+  };
+  return { el: h('section', {}, palco, mesa.times, mesa.hist, galeria, controles, situacao), renderizar, combate };
 }
