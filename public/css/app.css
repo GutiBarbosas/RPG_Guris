@@ -230,3 +230,13 @@ nav button[aria-selected="true"], .abas button[aria-selected="true"] { backgroun
 .galeria span { flex-basis: 100%; }
 .galeria button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 110px; }
 .galeria img { width: 90px; height: 100px; object-fit: contain; }
+
+/* acontecimentos do combate */
+.historico li[class*="ev-"] { border-left: 4px solid transparent; padding-left: 8px; }
+.historico li.ev-dado { border-left-color: #8a8f9c; }
+.historico li.ev-dano { border-left-color: #e0484e; color: #ff8a8f; }
+.historico li.ev-cura { border-left-color: #3fae6a; color: #7ddc9f; }
+.historico li.ev-critico { border-left-color: #d6a443; color: #ffd978; font-weight: 700; }
+.historico li.ev-falha { border-left-color: #6b6f7a; opacity: .7; font-style: italic; }
+.historico li.ev-golpe { border-left-color: #a574e0; color: #cba6f7; }
+.historico li.ev-premio { border-left-color: #d6a443; background: #d6a44322; }
