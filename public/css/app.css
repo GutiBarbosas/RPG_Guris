@@ -330,3 +330,16 @@ body:has(.batalha:not([hidden]))::before { content: ""; position: fixed; inset: 
 .times .vez { color: #ffd978; } .times .vez span:first-child::before { content: "☞ "; }
 .janela-ff.hist { list-style: none; height: 8em; overflow: auto; }
 .hist.janela-ff li { border-bottom: 1px solid #fff3; padding: 2px 0; }
+
+/* Popup de dados */
+.abrir-dado { margin: 10px 0; font-weight: 700; border-color: #d6a443; }
+.popup-dado { width: 360px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 14px; background: #141b30; color: #eee; border: 3px solid #d6a443; border-radius: 8px; }
+.popup-dado::backdrop { background: #000a; }
+.popup-dado h3 { margin: 0 0 10px; }
+.popup-dado .faces { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.popup-dado .faces button { flex: 1; min-width: 46px; }
+.popup-dado button[aria-pressed="true"] { background: #d6a443; color: #17100a; }
+.popup-dado .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.popup-dado input:not([type="checkbox"]) { width: 100%; min-width: 0; box-sizing: border-box; }
+.popup-dado .popup-rolar { background: #7a2a20; color: #fff; font-weight: 700; }
+.popup-resultado { min-height: 1.4em; font-size: 22px; font-weight: 700; color: #ffd978; text-align: center; overflow-wrap: anywhere; }
