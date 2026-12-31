@@ -6,6 +6,7 @@ import { salvarCampo, Conflito } from '../core/registro.js';
 import { miniatura } from '../core/imagens.js';
 import { atualizar } from '../core/sync.js';
 import { painelRolagens } from '../rolagens/rolagens.js';
+import { popupDado } from '../rolagens/popup-dado.js';
 import { painelMonstros } from '../monstros/monstros.js';
 import { painelTurno } from './acoes.js';
 import { painelCena } from './cena.js';
@@ -173,7 +174,7 @@ export function abaCombate(perfil) {
     return { el: d, atualizar() {} };
   };
 
-  const el = h('div', { className: 'batalha' }, cena.el, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
+  const el = h('div', { className: 'batalha' }, cena.el, popupDado(ehMestre).el, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
   let assinaturaEventos = '';
 
   async function renderizar() {
