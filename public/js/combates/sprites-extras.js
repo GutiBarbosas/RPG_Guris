@@ -2,6 +2,8 @@
 export const EXTRAS = [
   ['img/cena/capitao-marinha.webp', 'Capitão da Marinha'],
   ['img/cena/vice-almirante-ciborgue.webp', 'Vice-Almirante Ciborgue'],
+  ['img/cena/king.webp', 'King'],
+  ['img/cena/mascarado-alado.webp', 'Mascarado Alado'],
   ['img/cena/pirata-comum.webp', 'Pirata Comum'],
   ['img/cena/pirata-brutamontes.webp', 'Pirata Brutamontes'],
   ['img/cena/pirata-atirador.webp', 'Pirata Atirador'],
@@ -57,6 +59,4 @@ export const EXTRAS = [
   ['img/cena/smoker.webp', 'Smoker'],
   ['img/cena/moria.webp', 'Gekko Moria'],
   ['img/cena/crocodile-agente.webp', 'Crocodile (Agente)'],
-  ['img/cena/mascarado-alado.webp', 'Mascarado Alado'],
-  ['img/cena/king.webp', 'King'],
 ];
