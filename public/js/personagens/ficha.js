@@ -12,6 +12,7 @@ import { montarLayout } from './layout.js';
 import { sistema, carregarCatalogo } from './sistema.js';
 import { explicarCampos } from './explicar.js';
 import { cartazProcurado, trilhaNiveis, controlesMestre } from './cartaz.js';
+import { vantagens } from './vantagens.js';
 import { painelRecados } from './recados.js';
 import { painelCatalogo } from '../catalogo/catalogo.js';
 import { modificador } from '../regras/regras.js';
@@ -74,6 +75,7 @@ function ficha(id, ehMestre) {
   const sis = sistema(id, ehMestre);
   const recados = painelRecados(id, ehMestre);
   const mods = {};
+  const vant = vantagens(id, ehMestre);
   const el = h('div');
   const cartaz = cartazProcurado(imagem.el);
   const trilha = trilhaNiveis();
@@ -85,7 +87,7 @@ function ficha(id, ehMestre) {
       personagem.bonus_mestre = bonus;
       if (!dados) {
         const secoes = criarSecoes(personagem);
-        layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, sis, ehMestre,
+        layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, vantagens: vant.el, sis, ehMestre,
           cartaz: cartaz.el, trilha: trilha.el, mestreFicha: mestreFicha?.el });
         for (const [coluna] of GRUPOS[1][1]) { mods[coluna] = h('strong', { className: 'mod' }); campos[coluna].el.append(mods[coluna]); }
         el.append(layout.el, recados.el);
@@ -108,6 +110,7 @@ function ficha(id, ehMestre) {
       trilha.atualizar(personagem, catalogo);
       mestreFicha?.atualizar(personagem, bonus);
       await sis.renderizar(personagem, catalogo, itens);
+      await vant.renderizar(personagem);
       await recados.renderizar();
     },
   };
@@ -120,7 +123,7 @@ export function abaPersonagem(perfil) {
   const permissoes = ehMestre ? painelPermissoes() : null;
   const defsPainel = ehMestre ? painelCampos() : null;
   const seletor = h('select', { 'aria-label': 'Ficha' });
-  const dono = h('select', { 'aria-label': 'Jogador sem ficha' });
+  const dono = h('select', { 'aria-label': 'Quem vai receber a ficha' });
   const area = h('div');
   const vazio = h('p');
   let selecionado = null, atualFicha = null, idFicha = null;
@@ -156,8 +159,8 @@ export function abaPersonagem(perfil) {
       defsPainel.renderizar(defs);
       const nomes = new Map(perfis.map((p) => [p.id, p.nome]));
       opcoes(seletor, personagens.map((p) => [p.id, `${p.nome} — ${nomes.get(p.dono_id) || '?'}`]));
-      const semFicha = perfis.filter((p) => p.papel === 'jogador' && p.ativo && !personagens.some((c) => c.dono_id === p.id));
-      opcoes(dono, semFicha.map((p) => [p.id, p.nome]));
+      const semFicha = perfis.filter((p) => (p.papel === 'jogador' ? p.ativo : p.id === perfil.id) && !personagens.some((c) => c.dono_id === p.id));
+      opcoes(dono, semFicha.map((p) => [p.id, p.id === perfil.id ? `${p.nome} (meu personagem)` : p.nome]));
       dono.hidden = criar.hidden = semFicha.length === 0;
       seletor.hidden = apagar.hidden = personagens.length === 0;
     }

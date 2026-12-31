@@ -3,14 +3,14 @@ import { h } from '../core/dom.js';
 
 const caixa = (titulo, ...filhos) => h('section', {}, h('h2', {}, titulo), ...filhos);
 
-export function montarLayout({ secoes, campos, extras, inventario, sis, ehMestre, cartaz, trilha, mestreFicha }) {
+export function montarLayout({ secoes, campos, extras, inventario, vantagens, sis, ehMestre, cartaz, trilha, mestreFicha }) {
   const [identidade, atributos, recursos, habilidades, historia] = secoes;
   const selo = h('span', { className: 'selo', title: 'Nível' });
   const barra = h('i');
   recursos.append(h('div', { className: 'barra' }, barra), sis.recursos);
 
   habilidades.prepend(trilha, sis.progresso, sis.habilidades);
-  const paineis = [['Habilidades', habilidades], ['Inventário', inventario], ['História', historia]];
+  const paineis = [['Habilidades', habilidades], ['Inventário', inventario], ['Vantagens', vantagens], ['História', historia]];
   if (ehMestre) paineis.push(['Mestre', caixa('Ações do mestre', mestreFicha, sis.mestre)]);
   const botoes = paineis.map(([nome], i) => h('button', { type: 'button', role: 'tab', onclick: () => abrir(i) }, nome));
   function abrir(i) {
@@ -28,10 +28,14 @@ export function montarLayout({ secoes, campos, extras, inventario, sis, ehMestre
   identidade.append(h('div', { className: 'moldura' }, cartaz, selo));
   const el = h('div', { className: 'ficha' },
     h('div', { className: 'modos' }, sis.topo),
+    h('div', { className: 'f-arte' }, sis.destaque.arte),
     h('div', { className: 'f-id' }, identidade),
     h('div', { className: 'f-vida' }, recursos),
     h('div', { className: 'f-atr' }, atributos),
     h('div', { className: 'f-def' }, caixa('Defesa', campos.defesa.el)),
+    h('div', { className: 'f-haki' }, caixa('Haki', sis.destaque.haki)),
+    h('div', { className: 'f-tec' }, caixa('Técnicas', sis.destaque.tecnicas)),
+    h('div', { className: 'f-arma' }, caixa('Arma', sis.destaque.arma)),
     h('div', { className: 'f-per' }, caixa('Perícias', sis.pericias, campos.pericias.el)),
     h('div', { className: 'f-centro' },
       h('div', { className: 'abas', role: 'tablist' }, botoes),

@@ -33,6 +33,7 @@ export function painelDado(id, ancora, executar = (alvo) => exec(db.rpc('rolar_f
     try {
       const [r] = await Promise.all([executar(alvo),
         new Promise((ok) => setTimeout(ok, parado ? 0 : 700))]);
+      if (r.pendente) { face.textContent = '…'; conta.textContent = r.mensagem; atualizar(); return; }
       face.textContent = r.resultados[0];
       conta.textContent = `${r.resultados[0]} ${r.modificador < 0 ? '−' : '+'} ${Math.abs(r.modificador)} = ${r.total}` + (r.mensagem ? ` · ${r.mensagem}` : '');
       atualizar();

@@ -8,6 +8,7 @@ import { textoPericia, derivados, conta, sinal } from './explicar.js';
 import { criacao } from './criacao.js';
 import { painelDado } from './dado.js';
 import { trilha } from './trilha.js';
+import { destaques } from './destaque.js';
 import { ATRIBUTOS, XP_NIVEL, modificador } from '../regras/regras.js';
 
 export const NOME_ATRIBUTO = Object.fromEntries(ATRIBUTOS);
@@ -51,9 +52,10 @@ export function sistema(id, ehMestre) {
   const montar = criacao(), aviso = h('p', { className: 'suave' }), topo = h('div', {}, aviso, montar.el), recursos = bloco(), pericias = bloco(), habilidades = bloco(),
     progresso = bloco(), condicoes = bloco(), extrato = bloco(), mestre = bloco();
   const dado = painelDado(id, () => pericias.el);
+  const destaque = destaques();
 
   return {
-    topo, recursos: recursos.el, habilidades: habilidades.el, progresso: progresso.el,
+    topo, destaque, recursos: recursos.el, habilidades: habilidades.el, progresso: progresso.el,
     condicoes: condicoes.el, extrato: extrato.el, mestre: mestre.el,
     pericias: h('div', {}, h('p', { className: 'suave' }, 'Passe o mouse no ? para ver a conta. Clique no nome para rolar o D10.'), pericias.el),
     async renderizar(p, cat, itens) {
@@ -63,22 +65,23 @@ export function sistema(id, ehMestre) {
       aviso.textContent = !ehMestre && !virgem && p.sistema === 'livre' ? 'Ficha em modo livre. Peça ao mestre para montá-la no sistema D10.' : '';
       aviso.hidden = !aviso.textContent;
       if (!montar.el.hidden) montar.atualizar({ p, cat, itens, confirmar: (escolhas) => rpc('montar_personagem', { p_id: id, ...escolhas }) });
-      const [profs, habs, hakis, pend, trans, tecs] = await Promise.all([
+      const [profs, habs, hakis, pend, trans, tecs, esquiva] = await Promise.all([
         exec(db.from('proficiencias').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('habilidades_de', { p_id: id })) : [],
         exec(db.from('haki_personagem').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('pendencias', { p_id: id })) : null,
         exec(db.from('transacoes').select('*').eq('personagem_id', id).order('id', { ascending: false }).limit(10)),
         exec(db.from('tecnicas_nivel').select('*').eq('personagem_id', id)),
+        exec(db.from('esquiva_mestre').select('personagem_id').eq('personagem_id', id)),
       ]);
       const grau = new Map(profs.map((x) => [x.pericia_id, x.grau]));
-      const nomeHaki = (i) => cat.haki_tipos.find((t) => t.id === i)?.nome ?? i;
+      await destaque.atualizar(p, cat, itens, hakis, habs);
 
-      recursos.desenhar([d10, p.vigor_atual, p.vigor_max, p.iniciativa_bonus, hakis], () => d10 && [
+      recursos.desenhar([d10, p.vigor_atual, p.vigor_max, p.iniciativa_bonus], () => d10 && [
         h('div', { className: 'numeros' },
           h('div', { className: 'q-vigor' }, h('span', {}, 'Vigor'), h('strong', { className: 'vigor' }, `${p.vigor_atual}/${p.vigor_max}`)),
           h('div', { className: 'q-iniciativa' }, h('span', {}, 'Iniciativa'), h('strong', {}, sinal(p.iniciativa_bonus)))),
-        h('div', { className: 'suave' }, hakis.length ? hakis.map((k) => `${nomeHaki(k.haki_id)} (nível ${k.nivel})`).join(' · ') : 'Haki: ainda não despertado')]);
+        h('div', { className: 'barra vigor-barra' }, h('i', { style: `width:${p.vigor_max > 0 ? Math.max(0, Math.min(100, (100 * p.vigor_atual) / p.vigor_max)) : 0}%` }))]);
       // Os balões são religados a cada leitura para refletir item equipado ou passiva nova.
       if (d10) {
         const d = derivados(p, cat, itens);
@@ -86,7 +89,7 @@ export function sistema(id, ehMestre) {
           const q = recursos.el.querySelector(seletor);
           if (q) balao(q, nome, () => ({ titulo: nome, blocos: [[null, resumo], ['De onde vem', conta(d[chave].partes)]] }));
         };
-        ligar('.q-vigor', 'Vigor', 'Sua energia: cada habilidade gasta um tanto. Defender recupera 2.', 'vigor_max');
+        ligar('.q-vigor', 'Vigor', 'Sua energia: cada habilidade gasta um tanto.', 'vigor_max');
         ligar('.q-iniciativa', 'Iniciativa', 'Define a ordem dos turnos: D10 + este número.', 'iniciativa_bonus');
       }
 
@@ -153,7 +156,7 @@ export function sistema(id, ehMestre) {
         h('ul', { className: 'historico' }, trans.map((t) => h('li', {}, `${t.valor > 0 ? '+' : ''}${t.valor} (saldo ${t.saldo}) `,
           h('span', { className: 'suave' }, quando(t.criado_em)))))) : null);
 
-      mestre.desenhar(ehMestre ? [d10, p.nivel, p.fruta_id, cat.frutas, cat.equipamentos.length, profs, hakis] : [], () => {
+      mestre.desenhar(ehMestre ? [d10, p.nivel, p.fruta_id, cat.frutas, cat.equipamentos.length, profs, hakis, esquiva.length] : [], () => {
         if (!ehMestre) return null;
         if (!d10) return h('p', { className: 'suave' }, 'Monte o personagem no sistema D10 para usar estas ações.');
         const xp = h('input', { type: 'number', value: 50, 'aria-label': 'XP a conceder' });
@@ -185,7 +188,9 @@ export function sistema(id, ehMestre) {
           h('div', { className: 'linha' }, per, g, botao('Treinar', () => rpc('definir_proficiencia', { p_id: id, p_pericia: per.value, p_grau: Number(g.value) }))),
           h('div', { className: 'linha' }, cond, botao('Aplicar condição', () => rpc('definir_condicao', { p_cond: cond.value, p_ativa: true, p_personagem: id })),
             botao('Remover condição', () => rpc('definir_condicao', { p_cond: cond.value, p_ativa: false, p_personagem: id }))),
-          botao('Descanso completo', () => rpc('descansar', { p_id: id }))];
+          botao('Descanso completo', () => rpc('descansar', { p_id: id })),
+          h('div', { className: 'linha' }, h('span', {}, `Esquiva do mestre (80% + Intervir): ${esquiva.length ? 'ativa' : 'desligada'}`),
+            botao(esquiva.length ? 'Desligar' : 'Ativar', () => rpc('definir_esquiva', { p_personagem: id, p_ativa: !esquiva.length })))];
       });
     },
   };
