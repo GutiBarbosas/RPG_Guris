@@ -240,3 +240,93 @@ nav button[aria-selected="true"], .abas button[aria-selected="true"] { backgroun
 .historico li.ev-falha { border-left-color: #6b6f7a; opacity: .7; font-style: italic; }
 .historico li.ev-golpe { border-left-color: #a574e0; color: #cba6f7; }
 .historico li.ev-premio { border-left-color: #d6a443; background: #d6a44322; }
+
+/* Ficha com card do personagem, trilha de Haki, técnicas e arma */
+.arte { position: relative; display: flex; flex-direction: column; min-height: 420px; overflow: hidden; }
+.ficha .f-arte .arte { background: linear-gradient(#5b1620, #141d38); }
+.arte > img { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; object-position: bottom; }
+.arte > p { flex: 1; align-content: center; text-align: center; color: #e8d9c0; }
+.arte-nivel { position: absolute; top: 10px; left: 10px; width: 62px; height: 62px; display: grid; place-items: center; border-radius: 50%; border: 3px solid #d6a443; background: #7a1f26; color: #ffd978; font-size: 1.8rem; font-weight: 700; }
+.arte-nome { text-align: center; border: 2px solid #d6a443; background: #141d38; padding: 6px; }
+.arte-nome strong { display: block; font: 1.8rem Pixel, system-ui, sans-serif; color: #ffd978; overflow-wrap: anywhere; }
+.vigor-barra { margin-top: 8px; }
+.vigor-barra i { background: #2b7fd0; }
+.ficha .f-atr .campo { display: flex; flex-direction: column; border-radius: 50px 50px 12px 12px; overflow: hidden; }
+.ficha .f-atr .campo > .mod { order: 1; }
+.ficha .f-atr .campo > span:first-child { background: none; border: 0; padding-top: 12px; font-size: .75rem; }
+.ficha .f-atr .campo > input { order: 2; }
+.ficha .f-atr .campo > .ajuda { order: 3; }
+.ficha .f-atr .campo > .estado { order: 4; }
+.haki { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.haki-col { --cor: #4fd8ff; padding: 8px; border: 2px solid #3d456b; background: linear-gradient(#0d3550, #0b1022 75%); text-align: center; }
+.haki-col.armamento { --cor: #b48cff; background-image: linear-gradient(#33205c, #0b1022 75%); }
+.haki-col.rei { --cor: #ff4b55; background-image: linear-gradient(#52101a, #0b1022 75%); }
+.haki-col.desperto { border-color: var(--cor); }
+.haki-col svg { width: 66px; height: 66px; fill: #05070e; stroke: #56618a; stroke-width: 5; stroke-linejoin: round; }
+.haki-col.desperto svg { stroke: var(--cor); filter: drop-shadow(0 0 8px var(--cor)); }
+.haki ol { list-style: none; margin: 0; padding: 0; }
+.haki li { margin-top: 10px; padding: 8px; border: 2px solid #3d456b; background: #090c19; color: #aeb6d6; position: relative; }
+.haki li + li::before { content: ""; position: absolute; left: 50%; top: -12px; width: 4px; height: 10px; background: #56618a; }
+.haki li.liberado { border-color: var(--cor); background: #141d38; color: #f4ecd8; }
+.haki li strong, .haki li span, .haki li small { display: block; }
+.haki li strong { font-family: Pixel, system-ui, sans-serif; }
+.haki li.liberado strong { color: #ffd978; }
+.haki li.liberado small { color: var(--cor); }
+.tecnica { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid #56618a; padding: 6px 10px; margin-bottom: 6px; }
+.tecnica span, .arma span { display: block; font-size: .85rem; color: #aeb6d6; }
+.tecnica > b { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #2b7fd0; border: 2px solid #d6a443; }
+.arma { text-align: center; padding: 8px; }
+.arma strong { display: block; font: 1.3rem Pixel, system-ui, sans-serif; color: #ffd978; }
+@media (min-width: 900px) {
+  .ficha { grid-template-columns: 290px minmax(0, 1fr) 280px;
+    grid-template-areas: "modos modos modos" "arte vida def" "arte atr atr" "haki haki haki" "tec tec arma" "id id id" "per centro lado"; }
+  .f-arte { grid-area: arte; align-self: stretch; display: grid; }
+  .f-haki { grid-area: haki; } .f-tec { grid-area: tec; } .f-arma { grid-area: arma; }
+  .f-arte, .f-haki, .f-tec, .f-arma { min-width: 0; }
+}
+
+/* Combate: janelas ornamentadas no estilo dos RPGs clássicos */
+.turno .janela { position: relative; margin: 18px 8px; padding: 14px 16px; color: #f7f1de; text-shadow: 1px 1px #000; border: 4px solid #e2b85a; border-radius: 6px;
+  background: linear-gradient(#2c4bb0, #172a72 45%, #080f36); box-shadow: 0 0 0 2px #3a2408, 0 0 0 5px #9c7430, 0 0 0 7px #000; }
+.turno .janela::before, .turno .janela::after { content: "◆"; position: absolute; top: -14px; color: #ffd978; font-size: 20px; line-height: 20px; text-shadow: 2px 2px #000; }
+.turno .janela::before { left: -11px; } .turno .janela::after { right: -11px; }
+.turno .janela:empty { display: none; }
+.comandos { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; margin: 8px 0; }
+.turno .comandos button { font: 1.15rem Pixel, system-ui, sans-serif; text-align: left; background: none; border: 0; border-bottom: 1px solid #e2b85a88; color: inherit; }
+.turno .comandos button:hover, .turno .comandos button:focus-visible { background: linear-gradient(90deg, #e2b85a66, #0000); color: #ffe9a8; }
+.turno .comandos button:hover::before, .turno .comandos button:focus-visible::before { content: "☞ "; }
+
+/* Aba Mestre (015) */
+.mestre .pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 8px; }
+.mestre .m-item { display: flex; align-items: flex-start; margin-bottom: 6px; }
+.mestre .m-grande { min-height: 300px; }
+.mestre .historico { max-height: 420px; }
+.m-dado { font-size: 2rem; font-weight: 700; text-align: center; margin: 6px 0; }
+.m-grade, .m-duas { display: grid; gap: 0 10px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) {
+  .m-grade { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); }
+  .m-duas { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .m-duas.inverso { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+
+.vantagem { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; }
+.vantagem input { width: auto; flex: none; margin-top: 4px; }
+
+/* Mesa de batalha: cenário no fundo da aba, popups dos dados e janelas estilo FF. */
+body:has(.batalha:not([hidden]))::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(#0b102299, #0b102299), var(--fundo-cena, url(../img/cena/fundo-praca.webp)) center / cover; }
+.batalha section, .batalha details { background: #141b30d4; border-color: #d6a443; }
+.mesa-camada { position: absolute; inset: 0; pointer-events: none; z-index: 3; container-type: inline-size; }
+.mesa-nome, .mesa-pop, .mesa-resultado { position: absolute; translate: -50% 0; color: #fff; text-shadow: 1px 1px #000; white-space: nowrap; }
+.mesa-nome { font-size: clamp(9px, 1.7cqw, 14px); background: #0b1045cc; padding: 0 4px; border-radius: 3px; }
+.mesa-pop { display: grid; justify-items: center; padding: 3px 6px; background: linear-gradient(#23308a, #0b1045); border: 2px solid #e8e8f0; border-radius: 8px; font-size: clamp(9px, 1.8cqw, 14px); z-index: 1; }
+.mesa-d10 { display: grid; place-items: center; width: clamp(30px, 8cqw, 76px); aspect-ratio: 9 / 10; font: 700 clamp(16px, 4cqw, 36px) system-ui, sans-serif; background: #8e2f22; clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%); }
+.mesa-d10.def { background: #1f4a7a; } .mesa-d10.critico { background: #b8860b; } .mesa-d10.falha { background: #444; }
+.mesa-d10.girando { animation: girar .35s linear infinite; }
+.mesa-resultado { left: 50%; bottom: 3%; font: 700 clamp(14px, 4cqw, 34px) Pixel, system-ui, sans-serif; color: #ffd978; text-shadow: 2px 2px #000, -2px -2px #000; z-index: 2; }
+.janela-ff { background: linear-gradient(#23308a, #0b1045); border: 3px solid #e8e8f0; border-radius: 8px; box-shadow: 0 0 0 2px #000; color: #fff; padding: 8px 10px; margin: 8px 2px; font-size: .9rem; }
+.janela-ff[hidden] { display: none; }
+.times { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; }
+.times p { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
+.times .vez { color: #ffd978; } .times .vez span:first-child::before { content: "☞ "; }
+.janela-ff.hist { list-style: none; height: 8em; overflow: auto; }
+.hist.janela-ff li { border-bottom: 1px solid #fff3; padding: 2px 0; }
