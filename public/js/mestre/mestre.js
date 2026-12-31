@@ -5,6 +5,7 @@ import { campo } from '../core/campo.js';
 import { salvarCampo } from '../core/registro.js';
 import { atualizar } from '../core/sync.js';
 import { resumoVantagens } from './vantagens-resumo.js';
+import { painelHp } from './hp.js';
 import { lerCapitulo, montarPedido, PEDIDOS, FORMATO } from './texto.js';
 
 const COMPLICACOES = ['Um reforço inimigo chega.', 'O chão ou o convés começa a ceder.', 'Um refém aparece no meio da ação.',
@@ -87,7 +88,7 @@ export function abaMestre() {
   const sessao = h('div', { className: 'm-grade' },
     h('section', {}, h('h2', {}, 'Capítulo atual'), leitura),
     h('section', {}, h('h2', {}, 'Registro da sessão'), nota, h('div', { className: 'linha' }, botoesNota), ultimas),
-    cola);
+    cola, painelHp());
 
   // ----- capítulos -----
   const itensCap = h('div');
