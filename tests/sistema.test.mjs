@@ -90,7 +90,7 @@ test('progressão: XP, níveis e escolhas limitadas', async () => {
   await erro(J1.rpc('evoluir', { p_id: p1, p_tipo: 'atributo', p_valor: 'forca' }), /Nenhuma escolha/);
   await ok(M.rpc('conceder_xp', { p_id: p1, p_xp: 3850 }));
   let p = await ficha(p1);
-  assert.equal(p.nivel, 10); assert.equal(p.vida_max, pvMaximo(16, p.constituicao, 10) + 2); assert.ok(p.vida_max > antes.vida_max);
+  assert.equal(p.nivel, 10); assert.equal(p.vida_max, pvMaximo(16, p.constituicao, 10) + 2 + 6 /* prêmios de nível */); assert.ok(p.vida_max > antes.vida_max);
   for (let i = 0; i < 4; i++) await ok(J1.rpc('evoluir', { p_id: p1, p_tipo: 'atributo', p_valor: i < 2 ? 'forca' : 'constituicao' }));
   await erro(J1.rpc('evoluir', { p_id: p1, p_tipo: 'atributo', p_valor: 'forca' }), /Nenhuma escolha/);
   await erro(J1.rpc('evoluir', { p_id: p1, p_tipo: 'expertise', p_valor: 'historia' }), /treinada/);
@@ -168,7 +168,7 @@ test('combate: iniciativa, turno, ataque, dano, Vigor, itens e condições', asy
   const dano = antes - (await vida(inimigo.id));
   if (/errou|FALHA/.test(msg)) assert.equal(dano, 0);
   else { // base 7 (9 da técnica não existe: desarmado 3, habilidade sem dano próprio) + For 4 + prof 2 + bônus 2
-    assert.equal(dano, 3 + 4 + 2 + 2 + (/CRÍTICO/.test(msg) ? 3 : 0), msg); }
+    assert.equal(dano, 3 + 4 + 2 + 2 + 1 /* prêmio do nível 10 */ + (/CRÍTICO/.test(msg) ? 3 : 0), msg); }
   await erro(J1.rpc('agir', { p_ator: heroi.id, p_acao: 'atacar', p_alvo: inimigo.id }), /já foi usada/);
   await ok(M.rpc('definir_condicao', { p_cond: 'sangramento', p_ativa: true, p_personagem: p1 }));
   const hp = (await ficha(p1)).vida_atual;
