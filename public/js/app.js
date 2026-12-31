@@ -4,6 +4,7 @@ import { iniciarSync, registrarTela, atualizar } from './core/sync.js';
 import { telaEntrada, telaPendente, carregarPerfil, sair } from './auth/auth.js';
 import { abaPersonagem } from './personagens/ficha.js';
 import { abaCombate } from './combates/combate.js';
+import { abaMestre } from './mestre/mestre.js';
 import { haPendencias } from './core/campo.js';
 
 const raiz = document.getElementById('app');
@@ -31,6 +32,8 @@ async function montar(sessao) {
 
 function abrirMesa(perfil) {
   const abas = [['Personagem', abaPersonagem(perfil)], ['Combate', abaCombate(perfil)]];
+  // A aba só existe para o mestre; o banco também recusa os dados a qualquer outra conta.
+  if (perfil.papel === 'mestre') abas.push(['Mestre', abaMestre()]);
   const botoes = abas.map(([nome], i) => h('button', { type: 'button', role: 'tab', onclick: () => escolher(i) }, nome));
   function escolher(i) {
     abas.forEach(([, a], j) => { a.el.hidden = i !== j; botoes[j].setAttribute('aria-selected', String(i === j)); });
@@ -49,10 +52,10 @@ function abrirMesa(perfil) {
     const p = await carregarPerfil(perfil.id);
     if (!p || !p.ativo || p.papel !== perfil.papel) location.reload();
   });
-  registrarTela(() => (abas[0][1].el.hidden ? null : abas[0][1].renderizar()));
-  registrarTela(() => (abas[1][1].el.hidden ? null : abas[1][1].renderizar()));
+  abas.forEach(([, a]) => registrarTela(() => (a.el.hidden ? null : a.renderizar())));
   let inicial = 0;
-  try { inicial = Number(sessionStorage.getItem('aba')) === 1 ? 1 : 0; } catch { /* idem */ }
+  try { inicial = Number(sessionStorage.getItem('aba')) || 0; } catch { /* idem */ }
+  if (!abas[inicial]) inicial = 0;
   escolher(inicial);
   iniciarSync();
 }
