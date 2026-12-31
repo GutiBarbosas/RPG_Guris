@@ -59,7 +59,15 @@ test('ataque pela ficha: respeita o turno, gera dado e log', async () => {
   await gw.banco.query('update public.combates set vez = $1, agiu = false where id = $2', [mon.id, combate]);
   await erro(J.rpc('atacar_com_monstro', { p_ator: mon.id, p_alvo: pj.id }), /mestre/);
   const r = await ok(M.rpc('atacar_com_monstro', { p_ator: mon.id, p_alvo: pj.id }));
-  assert.equal(r.total, r.resultados[0] + r.modificador); assert.match(r.mensagem, /ataca/);
+  assert.equal(r.pendente, true);
+  await erro(M.rpc('agir', { p_ator: mon.id, p_acao: 'atacar', p_alvo: pj.id }), /reação/);
+  await erro(J.rpc('proximo_turno', { p_combate: combate }), /reação/);
+  await erro(J.rpc('reagir', { p_combate: combate, p_reacao: 'x' }), /inválida/);
+  const msg = await ok(J.rpc('reagir', { p_combate: combate, p_reacao: 'defender' }));
+  assert.match(msg, /ataca.*×/);
+  await erro(J.rpc('reagir', { p_combate: combate, p_reacao: 'defender' }), /esperando/);
+  await erro(J.rpc('escolher_vez', { p_combate: combate, p_ator: pj.id }), /mestre/);
+  await erro(J.rpc('atacar_com_monstro', { p_ator: mon.id, p_alvo: pj.id }), /mestre/);
   assert.ok((await eventos()).some((e) => /🎲 .*Ataque contra/.test(e.texto)));
   await erro(M.rpc('atacar_com_monstro', { p_ator: mon.id, p_alvo: pj.id }), /já foi usada/);
 });

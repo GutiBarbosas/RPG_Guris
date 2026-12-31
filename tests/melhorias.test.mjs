@@ -58,7 +58,8 @@ test('golpes: área atinge todos, recarrega e aplica condição', async () => {
   for (let i = 0, rodada = 3; i < 8 && !/de dano$/.test(msg); i++, rodada += 2) {
     await sql('update public.combates set rodada=$1 where id=$2', [rodada, combate]); await vez();
     await sql('update public.personagens set vida_atual=vida_max');
-    msg = (await ok(usar('queimar'))).mensagem;
+    await ok(usar('queimar'));
+    msg = await ok(M.rpc('reagir', { p_combate: combate, p_reacao: 'esquivar' }));
   }
   const alvo = await ok(M.from('personagens').select('efeitos').eq('id', herois[0].personagem_id).single());
   assert.ok(alvo.efeitos.cond.queimadura, msg);
