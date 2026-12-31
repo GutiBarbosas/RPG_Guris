@@ -6,10 +6,9 @@ import { salvarCampo, Conflito } from '../core/registro.js';
 import { miniatura } from '../core/imagens.js';
 import { atualizar } from '../core/sync.js';
 import { painelRolagens } from '../rolagens/rolagens.js';
-import { popupDado } from '../rolagens/popup-dado.js';
 import { painelMonstros } from '../monstros/monstros.js';
-import { painelTurno } from './acoes.js';
-import { painelCena } from './cena.js';
+import { painelCena, LIMITE } from './cena.js';
+import { pintarSprite, PADRAO } from './sprites.js';
 import { classeEvento } from './log.js';
 import { painelEncerrar } from './encerrar.js';
 
@@ -65,7 +64,7 @@ function controleVida(participanteId) {
   return { valor, situacao, aplicar };
 }
 
-function cartaoParticipante(p, ehMestre) {
+function cartaoParticipante(p) {
   const imagem = miniatura('mini');
   const titulo = h('strong');
   const info = h('div');
@@ -73,7 +72,7 @@ function cartaoParticipante(p, ehMestre) {
   const el = h('div', { className: 'cartao participante' },
     h('div', { className: 'linha' }, imagem.el, h('div', {}, titulo, info, descricao)));
   let iniciativa, condicoes;
-  if (ehMestre) {
+  {
     iniciativa = campo({ rotulo: 'Iniciativa', valor: p.iniciativa?.toString() ?? '', props: { inputMode: 'numeric' }, confirmar: true,
       salvar: async (b, n) => {
         const num = (t) => (t.trim() === '' ? null : Number(t));
@@ -95,8 +94,7 @@ function cartaoParticipante(p, ehMestre) {
     atualizar(n) {
       titulo.textContent = n.nome;
       el.classList.toggle('da-vez', n.vez === true);
-      info.textContent = `Vida ${n.vida_atual}/${n.vida_max}` + (n.vigor_max ? ` · Vigor ${n.vigor_atual}/${n.vigor_max}` : '') +
-        (ehMestre ? '' : ` · Iniciativa ${n.iniciativa ?? '—'}${n.condicoes ? ' · ' + n.condicoes : ''}`);
+      info.textContent = `Vida ${n.vida_atual}/${n.vida_max}` + (n.vigor_max ? ` · Vigor ${n.vigor_atual}/${n.vigor_max}` : '');
       descricao.textContent = n.descricao;
       imagem.mostrar(n.imagem_id);
       iniciativa?.atualizar(n.iniciativa?.toString() ?? '');
@@ -111,43 +109,64 @@ export function abaCombate(perfil) {
   const cena = painelCena(perfil);
   const monstros = ehMestre ? painelMonstros() : null;
 
-  // ----- combate ativo -----
-  const titulo = h('h2');
-  const turno = painelTurno(ehMestre);
+  // ----- painel do mestre (a batalha em si fica toda na tela) -----
   const encerrar = ehMestre ? painelEncerrar() : null;
   const participantes = h('div');
   const eventos = h('ul', { className: 'historico' });
   const addSel = h('select', { 'aria-label': 'Adicionar participante' });
   const anotacao = h('input', { placeholder: 'Acontecimento relevante', maxLength: 1200 });
   let combateId = null, listarP = null;
-  const ativo = h('section', {}, titulo, turno.el, participantes,
-    ehMestre ? [
-      h('div', { className: 'linha' }, addSel, botao('Adicionar ao combate', async () => {
-        const [tipo, id] = addSel.value.split(':');
-        if (!id) throw new Error('Nada para adicionar.');
-        await rpc('adicionar_participante', { p_combate: combateId,
-          p_personagem: tipo === 'p' ? id : null, p_monstro: tipo === 'm' ? id : null });
-      })),
-      h('div', { className: 'linha' }, anotacao, botao('Registrar', async () => {
-        if (!anotacao.value.trim()) throw new Error('Escreva o acontecimento.');
-        await exec(db.from('eventos_combate').insert({ combate_id: combateId, texto: anotacao.value.trim() }));
-        anotacao.value = ''; atualizar();
-      })),
-      encerrar.el,
-    ] : null,
-    h('h3', {}, 'Acontecimentos'), eventos);
+  const ativo = ehMestre ? h('details', {}, h('summary', {}, 'Painel do mestre: vida, condições, participantes e encerramento'),
+    participantes,
+    h('div', { className: 'linha' }, addSel, botao('Adicionar ao combate', async () => {
+      const [tipo, id] = addSel.value.split(':');
+      if (!id) throw new Error('Nada para adicionar.');
+      await rpc('adicionar_participante', { p_combate: combateId,
+        p_personagem: tipo === 'p' ? id : null, p_monstro: tipo === 'm' ? id : null });
+    })),
+    h('div', { className: 'linha' }, anotacao, botao('Registrar', async () => {
+      if (!anotacao.value.trim()) throw new Error('Escreva o acontecimento.');
+      await exec(db.from('eventos_combate').insert({ combate_id: combateId, texto: anotacao.value.trim() }));
+      anotacao.value = ''; atualizar();
+    })),
+    encerrar.el) : null;
+  const registro = h('details', {}, h('summary', {}, 'Acontecimentos'), eventos);
 
   // ----- iniciar -----
   const nomeCombate = h('input', { placeholder: 'Nome do combate', maxLength: 80 });
   const escolhas = h('div', { className: 'grade' });
-  const iniciar = h('section', {}, h('h2', {}, 'Iniciar combate'), nomeCombate, escolhas,
-    botao('Iniciar combate', async () => {
+  const novos = new Map(); // sprite escolhido na preparação, por "p:id" ou "m:id"
+  let nomes = new Map();
+
+  // Botão com a miniatura do sprite de quem vai lutar; tocar troca.
+  function botaoSprite(chave, nome, lado) {
+    const img = h('img', { alt: '' });
+    pintarSprite(img, novos.get(chave) ?? cena.spriteDe(nome, lado));
+    return h('button', { type: 'button', className: 'mini-sprite', title: 'Trocar sprite', 'aria-label': `Sprite de ${nome}`, onclick: async () => {
+      const dados = await cena.escolherSprite(lado);
+      if (dados) { novos.set(chave, dados); pintarSprite(img, dados); }
+    } }, img);
+  }
+
+  const iniciar = h('section', {}, h('h2', {}, 'Preparar a batalha'), nomeCombate,
+    h('p', { className: 'suave' }, `Até ${LIMITE.jogador} jogadores e ${LIMITE.inimigo} inimigos. Toque no desenho para trocar o sprite.`), escolhas,
+    botao('⚔ Começar batalha', async () => {
       const marcados = [...escolhas.querySelectorAll('[data-tipo]')];
       const personagens = marcados.filter((e) => e.dataset.tipo === 'p' && e.checked).map((e) => e.value);
       const inimigos = marcados.filter((e) => e.dataset.tipo === 'm')
         .flatMap((e) => Array(Math.min(20, Math.max(0, Number(e.value) || 0))).fill(e.dataset.id));
+      if (personagens.length > LIMITE.jogador) throw new Error(`Escolha no máximo ${LIMITE.jogador} jogadores.`);
+      if (inimigos.length > LIMITE.inimigo) throw new Error(`Escolha no máximo ${LIMITE.inimigo} inimigos.`);
+      // Sprites antes do combate: assim a tela já abre com os desenhos certos.
+      for (const id of personagens) if (novos.has('p:' + id)) await cena.definirSprite(nomes.get('p:' + id), 'jogador', novos.get('p:' + id));
+      for (const id of new Set(inimigos)) {
+        const base = nomes.get('m:' + id), qtd = inimigos.filter((x) => x === id).length;
+        const dados = novos.get('m:' + id) ?? cena.spriteDe(base, 'inimigo');
+        // O banco numera as cópias: "Pirata", "Pirata 2", …
+        for (let n = 1; n <= qtd; n++) await cena.definirSprite(n === 1 ? base : `${base} ${n}`, 'inimigo', dados);
+      }
       await rpc('iniciar_combate', { p_nome: nomeCombate.value.trim() || 'Combate', p_personagens: personagens, p_monstros: inimigos });
-      nomeCombate.value = ''; escolhas.dataset.ass = '';
+      nomeCombate.value = ''; novos.clear(); escolhas.dataset.ass = '';
     }));
   const semCombate = h('p', {}, 'Nenhum combate em andamento.');
 
@@ -174,7 +193,10 @@ export function abaCombate(perfil) {
     return { el: d, atualizar() {} };
   };
 
-  const el = h('div', { className: 'batalha' }, cena.el, popupDado(ehMestre).el, semCombate, ativo, ehMestre ? iniciar : null, rolagens.el, monstros?.el, passado);
+  const dados = h('details', {}, h('summary', {}, 'Rolar dados'), rolagens.el);
+  const el = h('div', { className: 'batalha' }, cena.el, semCombate, ehMestre ? iniciar : null, ativo,
+    ehMestre ? h('details', {}, h('summary', {}, 'Cenário e sprites'), cena.ajustes) : null,
+    monstros?.el, registro, dados, passado);
   let assinaturaEventos = '';
 
   async function renderizar() {
@@ -185,7 +207,8 @@ export function abaCombate(perfil) {
       ehMestre ? exec(db.from('personagens').select('id,nome').order('nome')) : [],
     ]);
     const atual = combates.find((c) => c.status === 'ativo');
-    ativo.hidden = !atual;
+    if (ativo) ativo.hidden = !atual;
+    registro.hidden = !atual;
     semCombate.hidden = Boolean(atual);
     iniciar.hidden = Boolean(atual);
     if ((atual?.id || null) !== combateId) {
@@ -197,23 +220,21 @@ export function abaCombate(perfil) {
 
     let presentes = [];
     if (atual) {
-      titulo.textContent = `Combate: ${atual.nome}`;
       const [ps, evs] = await Promise.all([
         exec(db.from('participantes').select('*').eq('combate_id', atual.id)),
         exec(db.from('eventos_combate').select('*').eq('combate_id', atual.id).order('id', { ascending: false }).limit(200)),
       ]);
       presentes = ps;
-      listarP(ordenar(ps).map((p) => ({ ...p, vez: p.id === atual.vez })), (p) => p.id, (p) => cartaoParticipante(p, ehMestre));
-      await turno.renderizar(atual, ordenar(ps));
+      if (ehMestre) listarP(ordenar(ps).map((p) => ({ ...p, vez: p.id === atual.vez })), (p) => p.id, cartaoParticipante);
       await encerrar?.renderizar(atual, ordenar(ps));
-      cena.combate(atual, ordenar(ps), evs);
+      await cena.combate(atual, ordenar(ps), evs);
       const nova = `${evs.length}:${evs[0]?.id}`;
       if (nova !== assinaturaEventos) {
         assinaturaEventos = nova;
         eventos.replaceChildren(...evs.map((e) => h('li', { className: classeEvento(e.texto) }, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em)))));
       }
     }
-    if (!atual) cena.combate(null);
+    if (!atual) await cena.combate(null);
     monstros?.renderizar(listaMonstros, atual, presentes, personagens);
     if (ehMestre) {
       const fora = personagens.filter((p) => !presentes.some((x) => x.personagem_id === p.id));
@@ -224,15 +245,18 @@ export function abaCombate(perfil) {
         addSel.dataset.ass = JSON.stringify(ops);
         if (ops.some(([o]) => o === v)) addSel.value = v;
       }
-      const ass = JSON.stringify([personagens, listaMonstros.map((m) => [m.id, m.nome])]);
-      if (escolhas.dataset.ass !== ass && !escolhas.contains(document.activeElement)) {
+      nomes = new Map([...personagens.map((p) => ['p:' + p.id, p.nome]), ...listaMonstros.map((m) => ['m:' + m.id, m.nome])]);
+      const ass = JSON.stringify([personagens, listaMonstros.map((m) => [m.id, m.nome]),
+        [...personagens, ...listaMonstros].map((x) => cena.spriteDe(x.nome, 'jogador').slice(-32))]);
+      if (!atual && escolhas.dataset.ass !== ass && !escolhas.contains(document.activeElement)) {
         const antes = new Map([...escolhas.querySelectorAll('[data-tipo]')].map((e) => [e.dataset.id || e.value, e.type === 'checkbox' ? e.checked : e.value]));
         escolhas.dataset.ass = ass;
         escolhas.replaceChildren(
-          ...personagens.map((p) => h('label', { className: 'marcar' },
-            h('input', { type: 'checkbox', value: p.id, checked: antes.get(p.id) ?? true, 'data-tipo': 'p' }), p.nome)),
-          ...listaMonstros.map((m) => h('label', { className: 'campo' }, h('span', {}, `${m.nome} (quantidade)`),
-            h('input', { type: 'number', min: 0, max: 20, value: antes.get(m.id) ?? 0, 'data-tipo': 'm', 'data-id': m.id }))));
+          ...personagens.map((p, i) => h('div', { className: 'lutar' }, botaoSprite('p:' + p.id, p.nome, 'jogador'),
+            h('label', { className: 'marcar' }, h('input', { type: 'checkbox', value: p.id, checked: antes.get(p.id) ?? i < LIMITE.jogador, 'data-tipo': 'p' }), p.nome))),
+          ...listaMonstros.map((m) => h('div', { className: 'lutar' }, botaoSprite('m:' + m.id, m.nome, 'inimigo'),
+            h('label', { className: 'campo' }, h('span', {}, `${m.nome} (quantidade)`),
+              h('input', { type: 'number', min: 0, max: LIMITE.inimigo, value: antes.get(m.id) ?? 0, 'data-tipo': 'm', 'data-id': m.id })))));
       }
     }
     await rolagens.renderizar();

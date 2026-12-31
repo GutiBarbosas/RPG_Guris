@@ -1,24 +1,39 @@
-// Turnos, menu de ações e reação. Quem sorteia e calcula é o banco (rolar_iniciativa, agir, reagir).
+// Menu da batalha e reação, dentro da tela. Quem sorteia e calcula é o banco.
 import { db, exec } from '../core/supabase.js';
 import { h, botao } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
-import { selecao } from '../personagens/sistema.js';
+import { painelPoderes } from './poderes.js';
 
 const rpc = async (nome, args) => { const r = await exec(db.rpc(nome, args)); atualizar(); return r; };
 const minhaFicha = (p) => (p?.personagem_id ? exec(db.from('personagens').select('id,sistema').eq('id', p.personagem_id).maybeSingle()) : null);
+const GOLPES = { forte: 'Golpe pesado', queimar: 'Golpe em chamas', sangrar: 'Corte profundo',
+  envenenar: 'Toque venenoso', atordoar: 'Pancada atordoante', area: 'Ataque em área' };
 
-import { painelPoderes } from './poderes.js';
-
-export function painelTurno(ehMestre) {
+export function painelTurno(ehMestre, marcado) {
   const poderes = painelPoderes();
-  const el = h('div', { className: 'turno' });
-  const resultado = h('p', { role: 'status', className: 'resultado janela' });
-  const corpo = h('div');
-  el.append(corpo, poderes.el, resultado);
-  let assinatura = '';
+  const menu = h('div', { className: 'janela-ff menu', hidden: true });
+  const sub = h('div', { className: 'janela-ff sub', hidden: true });
+  const trunfos = h('div', { className: 'janela-ff sub', hidden: true }, poderes.el);
+  const aviso = h('div', { className: 'janela-ff reacao', hidden: true });
+  let assinatura = '', aberto = null, temTrunfos = null;
+
+  function fechar() {
+    sub.hidden = trunfos.hidden = true; aberto = null;
+    menu.querySelectorAll('button').forEach((b) => b.classList.remove('on'));
+  }
+  // Item de menu que abre uma lista ao lado; tocar de novo fecha.
+  const abre = (rotulo, caixa, encher) => {
+    const b = h('button', { type: 'button', onclick: () => {
+      const era = aberto === rotulo;
+      fechar();
+      if (era) return;
+      aberto = rotulo; b.classList.add('on'); encher?.(); caixa.hidden = false;
+    } }, rotulo);
+    return b;
+  };
 
   return {
-    el,
+    partes: [menu, sub, trunfos, aviso],
     async renderizar(combate, participantes) {
       await poderes.renderizar(combate, participantes);
       const ator = participantes.find((p) => p.id === combate.vez);
@@ -37,69 +52,85 @@ export function painelTurno(ehMestre) {
       const ficha = await minhaFicha(ator);
       const meu = Boolean(ator) && (ehMestre || Boolean(ficha));
       const reajo = Boolean(alvoPendente) && (ehMestre || Boolean(await minhaFicha(alvoPendente)));
-      let habs = [], itens = [];
+      let habs = [], itens = [], golpes = [];
       if (meu && ficha?.sistema === 'd10') {
         [habs, itens] = await Promise.all([
           exec(db.rpc('habilidades_de', { p_id: ficha.id })),
           exec(db.from('itens').select('id,nome,quantidade,equipado,equipamento_id,equipamentos(espaco)').eq('personagem_id', ficha.id).gt('quantidade', 0)),
         ]);
       }
+      if (meu && ehMestre && ator.monstro_id) {
+        golpes = (await exec(db.from('monstros').select('golpes').eq('id', ator.monstro_id).maybeSingle()))?.golpes ?? [];
+      }
       const usaveis = habs.filter((x) => !['passivo', 'narrativo'].includes(x.efeito.tipo));
       const consumiveis = itens.filter((i) => i.equipamentos?.espaco === 'consumivel');
       const armas = itens.filter((i) => i.equipado && i.equipamentos?.espaco === 'arma');
-      const nova = JSON.stringify([heroi?.id, armas, combate.vez, combate.rodada, combate.agiu, pend, meu, reajo, usaveis.map((x) => x.id), consumiveis,
-        participantes.map((p) => [p.id, p.nome, p.vida_atual > 0])]);
+      temTrunfos = poderes.el.childElementCount > 0;
+      const nova = JSON.stringify([combate.id, heroi?.id, armas, combate.vez, combate.rodada, combate.agiu, pend, meu, reajo, temTrunfos,
+        golpes, usaveis.map((x) => x.id), consumiveis, participantes.map((p) => [p.id, p.nome, p.vida_atual > 0])]);
       if (nova === assinatura) return;
       assinatura = nova;
+      fechar();
 
-      const partes = [];
-      if (ehMestre) {
-        const quem = selecao('Quem ataca', participantes.filter((p) => p.vida_atual > 0).map((p) => [p.id, p.nome]), combate.vez);
-        partes.push(h('div', { className: 'linha' }, quem,
-          botao('Passar a vez para ele', () => rpc('escolher_vez', { p_combate: combate.id, p_ator: quem.value })),
-          botao(combate.rodada ? 'Rolar nova iniciativa' : 'Rolar iniciativa (D10)', () => rpc('rolar_iniciativa', { p_combate: combate.id }))));
-      }
-      if (ehMestre) partes.push(botao('↩ Desfazer última jogada', async () => {
-        if (!confirm('Desfazer a última jogada? Vida, vigor, itens e turno voltam ao que eram.')) return;
-        resultado.textContent = await rpc('desfazer_jogada', { p_combate: combate.id });
-      }));
-      if (ator) partes.push(h('h3', {}, `Rodada ${combate.rodada} · vez de ${ator.nome}`));
-
+      // ----- reação -----
+      aviso.hidden = !pend;
       if (pend) {
-        const chamar = (nome, args) => async () => { resultado.textContent = await rpc(nome, { p_combate: combate.id, ...args }) || ''; };
+        const chamar = (nome, args) => () => rpc(nome, { p_combate: combate.id, ...args });
         const opcoes = contra
           ? [botao('Contra-atacar', chamar('contra_atacar', { p_sim: true })),
             botao('Deixar passar', chamar('contra_atacar', { p_sim: false }))]
           : [botao('Defender · −3 de dano (8+ no dado: −5)', chamar('reagir', { p_reacao: 'defender' })),
             botao('Desviar · +2 no dado (8+: contra-ataque)', chamar('reagir', { p_reacao: 'esquivar' }))];
-        partes.push(h('div', { className: 'janela' }, h('p', {}, `${pend.texto}!`),
-          reajo ? h('div', { className: 'comandos' }, ...opcoes)
-            : h('p', { className: 'suave' }, `Aguardando ${alvoPendente?.nome ?? 'alvo'}…`),
-          heroi ? h('div', { className: 'comandos' }, botao(`Intervir · ${heroi.nome} entra na frente`, chamar('intervir', {}))) : null,
-          ehMestre ? botao(contra ? 'Cancelar contra-ataque' : 'Cancelar ataque', () => rpc('cancelar_reacao', { p_combate: combate.id }), { className: 'perigo' }) : null));
-      } else if (ator && meu) {
-        const alvo = selecao('Alvo', participantes.map((p) => [p.id, p.id === ator.id ? `${p.nome} (si mesmo)` : p.nome]),
-          participantes.find((p) => p.tipo !== ator.tipo && p.vida_atual > 0)?.id);
-        const arma = selecao('Arma', armas.map((i) => [i.id, i.nome]));
-        arma.hidden = armas.length < 2;
-        const menu = h('div', { className: 'comandos' }), sub = h('div', { className: 'comandos' });
-        const agir = async (p_acao, extra = {}, proprio = false) => {
-          resultado.textContent = await rpc('agir', { p_ator: ator.id, p_acao, p_alvo: proprio ? ator.id : alvo.value,
-            p_habilidade: null, p_item: arma.value || null, ...extra });
-        };
-        const abrir = (lista, vazio) => () => sub.replaceChildren(...(lista.length ? lista : [h('p', { className: 'suave' }, vazio)]));
-        menu.append(botao('Atacar', () => agir('atacar')));
-        if (ator.tipo === 'personagem') {
-          menu.append(
-            botao('Habilidade', abrir(usaveis.map((x) => botao(`${x.nome}${x.vigor ? ` · ${x.vigor} de Vigor` : ''}`,
-              () => agir('habilidade', { p_habilidade: x.id }, x.efeito.alvo === 'si'), { title: x.descricao })), 'Nenhuma habilidade.')),
-            botao('Item', abrir(consumiveis.map((i) => botao(`${i.nome} ×${i.quantidade}`, () => agir('item', { p_item: i.id }))), 'Nenhum item.')));
-        }
-        if (combate.agiu) partes.push(h('p', { className: 'suave' }, 'Ação usada. Só um bônus próprio ainda pode ser ativado.'));
-        partes.push(h('div', { className: 'janela' }, h('div', { className: 'linha' }, alvo, arma), menu, sub,
-          botao('Encerrar turno', async () => { resultado.textContent = ''; await rpc('proximo_turno', { p_combate: combate.id }); })));
+        aviso.replaceChildren(h('p', {}, `${pend.texto}!`),
+          ...(reajo ? opcoes : [h('p', {}, `Aguardando ${alvoPendente?.nome ?? 'o alvo'}…`)]),
+          ...(heroi ? [botao(`Intervir · ${heroi.nome} entra na frente`, chamar('intervir', {}))] : []),
+          ...(ehMestre ? [botao(contra ? 'Cancelar contra-ataque' : 'Cancelar ataque', () => rpc('cancelar_reacao', { p_combate: combate.id }), { className: 'perigo' })] : []));
       }
-      corpo.replaceChildren(...partes);
+
+      // ----- menu -----
+      const opcoes = [];
+      if (ator && meu && !pend) {
+        let arma = armas[0]?.id ?? null;
+        // Alvo: o lutador marcado; sem marca (ou marcado no próprio lado), o primeiro adversário de pé.
+        const alvo = (aliado = false) => {
+          const m = participantes.find((p) => p.id === marcado());
+          if (m && (aliado || m.tipo !== ator.tipo)) return m.id;
+          return aliado ? ator.id : participantes.find((p) => p.tipo !== ator.tipo && p.vida_atual > 0)?.id;
+        };
+        const agir = async (p_acao, extra = {}) => {
+          fechar();
+          await rpc('agir', { p_ator: ator.id, p_acao, p_alvo: alvo(), p_habilidade: null, p_item: arma, ...extra });
+        };
+        const monstro = async (p_golpe) => {
+          fechar();
+          await rpc('atacar_com_monstro', { p_ator: ator.id, p_alvo: alvo(), p_golpe });
+        };
+        const listar = (lista, vazio) => () => sub.replaceChildren(...(lista.length ? lista : [h('p', {}, vazio)]));
+        const habilidade = (x) => botao(`${x.nome}${x.vigor ? ` · ${x.vigor} de Vigor` : ''}`,
+          () => agir('habilidade', { p_habilidade: x.id, ...(x.efeito.alvo === 'si' ? { p_alvo: ator.id } : {}) }), { title: x.descricao });
+
+        if (ator.tipo !== 'personagem') {
+          opcoes.push(botao('Atacar', () => monstro(null)));
+          if (golpes.length) opcoes.push(abre('Golpes', sub, listar(golpes.map((g) => botao(GOLPES[g] ?? g, () => monstro(g))), '')));
+        } else {
+          opcoes.push(botao('Atacar', () => agir('atacar')));
+          if (armas.length > 1) {
+            const troca = h('button', { type: 'button', onclick: () => {
+              const i = (armas.findIndex((a) => a.id === arma) + 1) % armas.length;
+              arma = armas[i].id; troca.textContent = 'Arma: ' + armas[i].nome;
+            } }, 'Arma: ' + armas[0].nome);
+            opcoes.push(troca);
+          }
+          opcoes.push(
+            abre('Habilidade', sub, listar(usaveis.filter((x) => x.origem !== 'haki').map(habilidade), 'Nenhuma habilidade.')),
+            abre('Haki', sub, listar(usaveis.filter((x) => x.origem === 'haki').map(habilidade), 'Sem Haki para usar.')),
+            abre('Item', sub, listar(consumiveis.map((i) => botao(`${i.nome} ×${i.quantidade}`, () => agir('item', { p_item: i.id, p_alvo: alvo(true) }))), 'Nenhum item.')));
+        }
+      }
+      if (temTrunfos) opcoes.push(abre('Trunfos', trunfos));
+      if (ator && meu && !pend) opcoes.push(botao('Encerrar turno', () => rpc('proximo_turno', { p_combate: combate.id })));
+      menu.hidden = !opcoes.length;
+      menu.replaceChildren(...(ator && meu && !pend && combate.agiu ? [h('small', {}, 'Ação usada.')] : []), ...opcoes);
     },
   };
 }

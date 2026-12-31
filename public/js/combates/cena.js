@@ -1,217 +1,230 @@
-// Cena ilustrativa: todos veem; o mestre edita tudo; o jogador, só o próprio personagem.
+// A tela única da batalha: cenário, lutadores em posições fixas, histórico, menu e reação.
 import { db, exec } from '../core/supabase.js';
 import { h, botao } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
 import { painelMesa } from './mesa.js';
+import { painelTurno } from './acoes.js';
+import { classeEvento } from './log.js';
+import { PRONTOS, PADRAO, preparar, pintarSprite } from './sprites.js';
 
-const FUNDOS = [['fundo-canal', 'Cidade do canal'], ['fundo-cerejeiras', 'Vila das cerejeiras'], ['fundo-praca', 'Praça da fonte']];
-const PRONTOS = [['jog-lutador', 'Lutador'], ['jog-espadachim', 'Espadachim'], ['jog-mascarado', 'Mascarado']];
-const ALTURA = 30; // altura de um personagem novo, em % do cenário
-
-// Apaga fundo liso ligado às bordas e reduz mantendo a transparência.
-async function preparar(arquivo) {
-  if (!/^image\/(png|jpeg|webp|gif)$/.test(arquivo.type)) throw new Error('Use PNG, JPG, WEBP ou GIF.');
-  const bmp = await createImageBitmap(arquivo);
-  for (const lado of [1024, 768, 512, 384, 256]) {
-    const e = Math.min(1, lado / Math.max(bmp.width, bmp.height));
-    const w = Math.max(1, Math.round(bmp.width * e)), alt = Math.max(1, Math.round(bmp.height * e));
-    const c = h('canvas', { width: w, height: alt }), g = c.getContext('2d');
-    g.drawImage(bmp, 0, 0, w, alt);
-    const d = g.getImageData(0, 0, w, alt), p = d.data, r = p.slice(0, 4);
-    if (r[3] >= 250) {
-      const fila = [];
-      for (let x = 0; x < w; x++) fila.push(x, (alt - 1) * w + x);
-      for (let y = 0; y < alt; y++) fila.push(y * w, y * w + w - 1);
-      while (fila.length) {
-        const i = fila.pop(), o = i * 4, x = i % w;
-        if (!p[o + 3] || Math.abs(p[o] - r[0]) + Math.abs(p[o + 1] - r[1]) + Math.abs(p[o + 2] - r[2]) > 60) continue;
-        p[o + 3] = 0;
-        if (x) fila.push(i - 1);
-        if (x < w - 1) fila.push(i + 1);
-        if (i >= w) fila.push(i - w);
-        if (i < w * (alt - 1)) fila.push(i + w);
-      }
-      g.putImageData(d, 0, 0);
-    }
-    let url = c.toDataURL('image/webp', 0.9);
-    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/png');
-    if (url.length <= 400000) return url;
-  }
-  throw new Error('A imagem é grande demais.');
-}
+export const FUNDOS = [['fundo', 'Porto pirata'], ['fundo-praca', 'Praça da fonte'], ['fundo-canal', 'Cidade do canal'], ['fundo-cerejeiras', 'Vila das cerejeiras']];
+export const LIMITE = { jogador: 5, inimigo: 6 };
+// Posição dos pés: x e y em % da tela. A primeira vaga é a da frente.
+const VAGAS = {
+  jogador: [[41, 93], [28, 93], [38, 63], [25, 63], [12, 60], [52, 78]],
+  inimigo: [[60, 93], [73, 93], [86, 93], [62, 63], [75, 63], [88, 63], [50, 62], [95, 78]],
+};
+const ladoDe = (p) => (p.tipo === 'personagem' ? 'jogador' : 'inimigo');
+const semNumero = (nome) => nome.replace(/ \d+$/, '');
 
 export function painelCena(perfil) {
   const ehMestre = perfil.papel === 'mestre';
-  const meu = (p) => p.dono_id === perfil.id;
-  let minha = null;
-  const palco = h('div', { className: 'cena' });
-  const situacao = h('p', { className: 'estado erro', role: 'status' });
-  const pecas = new Map();
-  let selecionada = null, arrastando = null;
   const tabela = () => db.from('cena_pecas');
-  const mesa = painelMesa(palco, pecas);
-  let gente = [];
-  // O mestre diz qual participante é o boneco selecionado.
-  const quem = ehMestre ? h('select', { disabled: true }) : null;
-  if (quem) quem.onchange = async () => {
-    try { await exec(tabela().update({ quem: quem.value || null }).eq('id', selecionada)); situacao.textContent = ''; }
-    catch (e) { situacao.textContent = 'Ligação não salva: ' + e.message; }
-    atualizar();
-  };
-  const listarQuem = () => {
-    if (!quem || document.activeElement === quem) return;
-    const atual = pecas.get(selecionada)?.peca?.quem ?? '';
-    quem.replaceChildren(h('option', { value: '' }, 'Pelo nome do boneco'), ...gente.map((p) => h('option', { value: p.nome }, p.nome)));
-    quem.value = atual; quem.disabled = !selecionada;
-  };
-  const posicionar = (img, p) => Object.assign(img.style, { left: p.x + '%', top: (p.y - p.h) + '%', height: p.h + '%' });
+  const situacao = h('p', { className: 'estado erro', role: 'status' });
 
-  function selecionar(id) {
-    selecionada = id;
-    pecas.forEach((img, k) => img.classList.toggle('sel', k === id));
-    if (ehMestre) { remover.disabled = !id; listarQuem(); }
+  // ----- sprites guardados -----
+  let pecas = [];
+  const dadosDe = new Map();
+  async function carregar() {
+    const lista = await exec(tabela().select('id,nome,lado,dono_id,quem'));
+    const novas = lista.filter((p) => !dadosDe.has(p.id)).map((p) => p.id);
+    if (novas.length) for (const d of await exec(tabela().select('id,dados').in('id', novas))) dadosDe.set(d.id, d.dados);
+    pecas = lista.map((p) => ({ ...p, dados: dadosDe.get(p.id) }));
+  }
+  // O boneco que o jogador escolheu vale mais que um colocado sem dono.
+  const pecaDe = (nome) => pecas.find((x) => x.quem === nome && x.dono_id) ?? pecas.find((x) => x.quem === nome)
+    ?? pecas.find((x) => !x.quem && x.nome === nome);
+  const spriteDe = (nome, lado) => (pecaDe(nome) ?? pecaDe(semNumero(nome)))?.dados ?? PADRAO[lado];
+
+  // Grava qual sprite representa o participante. A linha antiga sai e entra outra.
+  async function definirSprite(nome, lado, dados) {
+    await carregar();
+    const antigas = pecas.filter((x) => x.quem === nome);
+    const dono = antigas.find((x) => x.dono_id)?.dono_id ?? null;
+    if (antigas.length) await exec(tabela().delete().in('id', antigas.map((x) => x.id)));
+    await exec(tabela().insert({ nome: nome.slice(0, 120), quem: nome.slice(0, 120), lado: dono ? 'jogador' : lado, dono_id: dono, dados, x: 0, y: 50, h: 30 }));
   }
 
-  function criar(p, dados) {
-    const img = h('img', { src: dados, alt: p.nome, title: p.nome, draggable: false });
-    // Só os sprites antigos, em pixel art, ficam sem suavização.
-    if (/^img\/cena\/(?!jog-)/.test(dados)) img.classList.add('pixel');
-    if (ehMestre || meu(p)) img.onpointerdown = (ev) => {
-      ev.preventDefault(); selecionar(p.id); arrastando = p.id;
-      img.setPointerCapture(ev.pointerId);
-      let px = ev.clientX, py = ev.clientY, { x, y } = img.peca, moveu = false;
-      img.onpointermove = (m) => {
-        const r = palco.getBoundingClientRect();
-        x += (m.clientX - px) / r.width * 100; y += (m.clientY - py) / r.height * 100;
-        px = m.clientX; py = m.clientY; moveu = true;
-        posicionar(img, { ...img.peca, x, y });
-      };
-      img.onpointerup = img.onpointercancel = async () => {
-        img.onpointermove = img.onpointerup = img.onpointercancel = null;
+  // ----- janela de escolha -----
+  const janela = h('dialog', { className: 'escolha janela-ff' });
+  function escolherSprite(lado) {
+    return new Promise((pronto) => {
+      let escolhido = null;
+      const vistos = new Set(PRONTOS.map(([src]) => src));
+      const opcoes = [...PRONTOS];
+      for (const p of pecas) if (p.dados?.startsWith('data:') && !vistos.has(p.dados)) { vistos.add(p.dados); opcoes.push([p.dados, p.nome]); }
+      const fechar = (v) => { escolhido = v; janela.close(); };
+      const entrada = h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Importar sprite (PNG)' });
+      entrada.onchange = async () => {
+        const arquivo = entrada.files[0];
+        if (!arquivo) return;
         try {
-          if (moveu) { await exec(tabela().update({ x, y }).eq('id', p.id)); Object.assign(img.peca, { x, y }); }
-          situacao.textContent = '';
-        } catch (e) { situacao.textContent = 'Posição não salva: ' + e.message; }
-        arrastando = null; atualizar();
+          const dados = await preparar(arquivo);
+          // O do mestre fica na coleção; o do jogador passa a ser o boneco dele.
+          if (ehMestre) await exec(tabela().insert({ nome: arquivo.name.slice(0, 120), lado, dados, x: 0, y: 50, h: 30 }));
+          fechar(dados);
+        } catch (e) { alert('Imagem não salva: ' + e.message); entrada.value = ''; }
       };
-    };
-    return img;
+      janela.replaceChildren(h('h3', {}, 'Escolha o sprite'),
+        h('div', { className: 'galeria-sprites' }, opcoes.map(([src, nome]) => {
+          const img = h('img', { alt: '' });
+          pintarSprite(img, src);
+          return h('button', { type: 'button', title: nome, onclick: () => fechar(src) }, img, h('span', {}, nome));
+        })),
+        h('label', { className: 'campo' }, h('span', {}, 'Ou importe (PNG)'), entrada),
+        h('button', { type: 'button', onclick: () => fechar(null) }, 'Fechar'));
+      janela.addEventListener('close', () => pronto(escolhido), { once: true });
+      janela.showModal();
+    });
   }
 
+  // ----- tela -----
+  const palco = h('div', { className: 'arena' });
+  const lutadores = new Map();
+  let marcado = null, combate = null, gente = [], eventos = [];
+  const mesa = painelMesa(palco, (id) => lutadores.get(id)?.el);
+  const rodada = h('div', { className: 'janela-ff rodada' });
+  const ficha = h('div', { className: 'janela-ff da-vez-ficha' });
+  const hist = h('ul', { className: 'janela-ff hist', hidden: true });
+  const ultimo = h('button', { type: 'button', className: 'janela-ff ultimo', title: 'Ver o histórico', onclick: () => { hist.hidden = !hist.hidden; } });
+  const fora = h('div', { className: 'fora' });
+  const turno = painelTurno(ehMestre, () => marcado);
+  palco.append(ficha, ultimo, rodada, hist, fora, ...turno.partes);
+
+  function marcar(id) {
+    marcado = id;
+    lutadores.forEach((l, k) => l.el.classList.toggle('marcado', k === id));
+    darVez.disabled = trocar.disabled = !id;
+  }
+
+  const rpc = async (nome, args) => { await exec(db.rpc(nome, args)); atualizar(); };
+  const iniciativa = botao('Rolar iniciativa (D10)', () => rpc('rolar_iniciativa', { p_combate: combate.id }));
+  const darVez = botao('Dar a vez ao marcado', () => rpc('escolher_vez', { p_combate: combate.id, p_ator: marcado }), { disabled: true });
+  const trocar = botao('Trocar sprite do marcado', async () => {
+    const p = gente.find((x) => x.id === marcado);
+    if (!p) return;
+    const dados = await escolherSprite(ladoDe(p));
+    if (dados) await definirSprite(p.nome, ladoDe(p), dados);
+    atualizar();
+  }, { disabled: true });
+  const desfazer = botao('↩ Desfazer última jogada', async () => {
+    if (!confirm('Desfazer a última jogada? Vida, vigor, itens e turno voltam ao que eram.')) return;
+    await rpc('desfazer_jogada', { p_combate: combate.id });
+  });
+  // Jogador: um só boneco.
+  const meuBoneco = botao('Meu personagem', async () => {
+    const dados = await escolherSprite('jogador');
+    if (!dados) return;
+    const f = (await exec(db.from('personagens').select('nome').eq('dono_id', perfil.id).limit(1)))[0];
+    await exec(tabela().delete().eq('dono_id', perfil.id));
+    await exec(tabela().insert({ nome: (f?.nome ?? perfil.nome).slice(0, 120), quem: f?.nome ?? null, lado: 'jogador', dono_id: perfil.id, dados, x: 0, y: 50, h: 30 }));
+    atualizar();
+  });
+  const cheia = botao('Tela cheia', async () => {
+    if (document.fullscreenElement) await document.exitFullscreen(); else await el.requestFullscreen();
+  });
+  const doMestre = [iniciativa, darVez, trocar, desfazer];
+  const barra = h('div', { className: 'linha barra-arena' }, ehMestre ? doMestre : meuBoneco, cheia);
+  const el = h('div', { className: 'arena-caixa' }, palco, barra, janela, situacao);
+
+  function lutador(p) {
+    let l = lutadores.get(p.id);
+    if (l) return l;
+    const nome = h('span'), vida = h('i'), cond = h('small'), img = h('img', { alt: '', draggable: false });
+    const botaoEl = h('button', { type: 'button', className: 'lutador', onclick: () => marcar(p.id) },
+      h('span', { className: 'etiqueta' }, nome, h('span', { className: 'vida' }, vida), cond), img);
+    l = { el: botaoEl, nome, vida, cond, img };
+    lutadores.set(p.id, l); palco.append(botaoEl);
+    return l;
+  }
+
+  function desenhar() {
+    const presentes = new Set();
+    let sobra = 0;
+    for (const lado of ['jogador', 'inimigo']) {
+      // Ordem por nome: a iniciativa muda, a posição não. Se faltar vaga, saem primeiro os caídos.
+      let doLado = gente.filter((p) => ladoDe(p) === lado).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+      if (doLado.length > VAGAS[lado].length) doLado.sort((a, b) => (b.vida_atual > 0) - (a.vida_atual > 0));
+      sobra += Math.max(0, doLado.length - VAGAS[lado].length);
+      doLado.slice(0, VAGAS[lado].length).forEach((p, i) => {
+        presentes.add(p.id);
+        const l = lutador(p), [x, y] = VAGAS[lado][i];
+        Object.assign(l.el.style, { left: x + '%', top: y + '%', zIndex: y > 70 ? 2 : 1 });
+        l.el.setAttribute('aria-label', `${p.nome}, vida ${p.vida_atual} de ${p.vida_max}`);
+        l.el.dataset.nome = p.nome;
+        l.el.classList.toggle('vez', p.id === combate.vez);
+        l.el.classList.toggle('caido', p.vida_atual <= 0);
+        l.nome.textContent = `${p.nome} ${p.vida_atual}/${p.vida_max}`;
+        l.vida.style.width = Math.max(0, Math.min(100, p.vida_atual / p.vida_max * 100)) + '%';
+        l.cond.textContent = p.condicoes || '';
+        pintarSprite(l.img, spriteDe(p.nome, lado));
+      });
+    }
+    for (const [id, l] of lutadores) if (!presentes.has(id)) { l.el.remove(); lutadores.delete(id); }
+    fora.textContent = sobra ? `+${sobra} fora da tela` : '';
+    marcar(lutadores.has(marcado) ? marcado : null);
+  }
+
+  function barraDe(rotulo, atual, max, classe) {
+    const i = h('i'); i.style.width = Math.max(0, Math.min(100, atual / max * 100)) + '%';
+    return [h('div', {}, `${rotulo} ${atual}/${max}`), h('span', { className: 'vida ' + classe }, i)];
+  }
+
+  async function renderizarCombate(atual, participantes = [], evs = []) {
+    combate = atual; gente = participantes; eventos = evs;
+    palco.hidden = !atual;
+    doMestre.forEach((b) => { b.hidden = !atual; });
+    cheia.hidden = !atual;
+    barra.hidden = !atual && ehMestre;
+    if (!atual) {
+      lutadores.forEach((l) => l.el.remove()); lutadores.clear(); marcado = null;
+      mesa.renderizar(null);
+      return;
+    }
+    desenhar();
+    iniciativa.textContent = atual.rodada ? 'Rolar nova iniciativa' : 'Rolar iniciativa (D10)';
+    rodada.textContent = atual.rodada ? `Rodada ${atual.rodada}` : atual.nome;
+    const ator = gente.find((p) => p.id === atual.vez);
+    ficha.replaceChildren(...(ator ? [h('strong', {}, `Vez de ${ator.nome}`), ...barraDe('PV', ator.vida_atual, ator.vida_max, ''),
+      ...(ator.vigor_max ? barraDe('Vigor', ator.vigor_atual, ator.vigor_max, 'vigor-barra') : [])]
+      : [h('strong', {}, 'Aguardando a iniciativa')]));
+    ultimo.textContent = eventos[0]?.texto ?? 'A batalha vai começar';
+    hist.replaceChildren(...eventos.slice(0, 40).map((e) => h('li', { className: classeEvento(e.texto) }, e.texto)));
+    await turno.renderizar(atual, gente);
+    mesa.renderizar(atual, gente, eventos);
+  }
+
+  async function renderizar() {
+    try {
+      const config = await exec(db.from('cena_config').select('fundo').eq('id', 1).maybeSingle());
+      const escolhido = config?.fundo ?? 'fundo';
+      palco.style.backgroundImage = `url(img/cena/${escolhido}.webp)`;
+      // Endereço completo: o CSS resolveria um caminho relativo a partir da pasta css/.
+      document.documentElement.style.setProperty('--fundo-cena', `url("${new URL(`img/cena/${escolhido}.webp`, document.baseURI)}")`);
+      if (fundo && document.activeElement !== fundo) fundo.value = escolhido;
+      await carregar();
+      // Liga sozinho o boneco do jogador ao nome da ficha dele.
+      const minha = pecas.find((p) => p.dono_id === perfil.id);
+      if (!ehMestre && minha && !minha.quem) {
+        const f = await exec(db.from('personagens').select('nome').eq('dono_id', perfil.id).limit(1));
+        if (f[0]) await exec(tabela().update({ quem: f[0].nome }).eq('id', minha.id));
+      }
+      situacao.textContent = '';
+    } catch (e) { situacao.textContent = 'Cena indisponível: ' + e.message; }
+  }
+
+  // ----- controles do mestre fora da tela -----
   const fundo = ehMestre ? h('select', {}, FUNDOS.map(([v, t]) => h('option', { value: v }, t))) : null;
   if (fundo) fundo.onchange = async () => {
     try { await exec(db.from('cena_config').update({ fundo: fundo.value }).eq('id', 1)); situacao.textContent = ''; }
     catch (e) { situacao.textContent = 'Cenário não salvo: ' + e.message; }
     atualizar();
   };
+  const ajustes = ehMestre ? h('div', { className: 'linha' }, h('label', { className: 'campo' }, h('span', {}, 'Cenário'), fundo),
+    botao('Apagar sprites importados', async () => {
+      if (!confirm('Apagar os sprites importados pelo mestre? Os dos jogadores ficam.')) return;
+      await exec(tabela().delete().is('dono_id', null)); dadosDe.clear(); atualizar();
+    }, { className: 'perigo' })) : null;
 
-  async function renderizar() {
-    try {
-      const config = await exec(db.from('cena_config').select('fundo').eq('id', 1).maybeSingle());
-      const escolhido = config?.fundo ?? 'fundo-praca';
-      palco.style.backgroundImage = `url(img/cena/${escolhido}.webp)`;
-      // Endereço completo: o CSS resolveria um caminho relativo a partir da pasta css/.
-      document.documentElement.style.setProperty('--fundo-cena', `url("${new URL(`img/cena/${escolhido}.webp`, document.baseURI)}")`);
-      if (fundo && document.activeElement !== fundo) fundo.value = escolhido;
-      const lista = await exec(tabela().select('id,nome,lado,x,y,h,dono_id,quem'));
-      const novas = lista.filter((p) => !pecas.has(p.id)).map((p) => p.id);
-      const dados = novas.length ? await exec(tabela().select('id,dados').in('id', novas)) : [];
-      for (const d of dados) {
-        const img = criar(lista.find((p) => p.id === d.id), d.dados);
-        pecas.set(d.id, img); palco.append(img);
-        if (!ehMestre && meu(img.peca = lista.find((p) => p.id === d.id))) img.style.zIndex = 1;
-      }
-      for (const p of lista) {
-        const img = pecas.get(p.id);
-        if (img && arrastando !== p.id) { img.peca = p; posicionar(img, p); }
-      }
-      for (const [id, img] of pecas) if (!lista.some((p) => p.id === id)) {
-        img.remove(); pecas.delete(id);
-        if (selecionada === id) selecionar(null);
-      }
-      minha = lista.find(meu) || null;
-      mesa.nomes();
-      // Liga sozinho o boneco do jogador ao nome da ficha dele.
-      if (!ehMestre && minha && !minha.quem) {
-        const f = await exec(db.from('personagens').select('nome').eq('dono_id', perfil.id).limit(1));
-        if (f[0]) await exec(tabela().update({ quem: f[0].nome }).eq('id', minha.id));
-      }
-      if (!ehMestre) remover.disabled = !minha;
-      situacao.textContent = '';
-    } catch (e) { situacao.textContent = 'Cena indisponível: ' + e.message; }
-  }
-
-  function importar(lado, rotulo) {
-    const entrada = h('input', { type: 'file', accept: 'image/*', multiple: true });
-    entrada.onchange = async () => {
-      try {
-        let n = [...pecas.values()].filter((i) => i.peca?.lado === lado).length;
-        for (const arquivo of entrada.files) {
-          const k = n++ % 8;
-          await exec(tabela().insert({ nome: arquivo.name.slice(0, 120), lado, dados: await preparar(arquivo),
-            x: (lado === 'jogador' ? 8 : 60) + (k % 4) * 8, y: 68 + (k % 4) * 6 + (k > 3 ? 8 : 0), h: ALTURA }));
-        }
-      } catch (e) { alert('Imagem não salva: ' + e.message); }
-      entrada.value = ''; atualizar();
-    };
-    return h('label', { className: 'campo' }, h('span', {}, rotulo), entrada);
-  }
-
-  // Jogador: um só personagem. Trocar a imagem mantém a posição.
-  async function trocarMeu(nome, dados) {
-    const nova = { nome, lado: 'jogador', dados, dono_id: perfil.id, x: minha?.x ?? 8, y: minha?.y ?? 80, h: minha?.h ?? ALTURA, quem: minha?.quem ?? null };
-    await exec(tabela().delete().eq('dono_id', perfil.id));
-    await exec(tabela().insert(nova));
-  }
-
-  function meuArquivo() {
-    const entrada = h('input', { type: 'file', accept: 'image/*' });
-    entrada.onchange = async () => {
-      const arquivo = entrada.files[0];
-      if (!arquivo) return;
-      entrada.disabled = true;
-      try { await trocarMeu(arquivo.name.slice(0, 120), await preparar(arquivo)); }
-      catch (e) { alert('Imagem não salva: ' + e.message); }
-      entrada.value = ''; entrada.disabled = false; atualizar();
-    };
-    return h('label', { className: 'campo' }, h('span', {}, 'Ou importe o seu (PNG)'), entrada);
-  }
-
-  // Personagens prontos: o jogador troca o seu; o mestre coloca mais um na cena.
-  const galeria = h('div', { className: 'galeria' }, h('span', {}, ehMestre ? 'Colocar jogador pronto' : 'Escolha o seu personagem'),
-    PRONTOS.map(([arq, nome]) => {
-      const b = h('button', { type: 'button' }, h('img', { src: `img/cena/${arq}.webp`, alt: '' }), nome);
-      b.onclick = async () => {
-        b.disabled = true;
-        try {
-          const dados = `img/cena/${arq}.webp`;
-          if (ehMestre) {
-            const k = [...pecas.values()].filter((i) => i.peca?.lado === 'jogador').length % 8;
-            await exec(tabela().insert({ nome, lado: 'jogador', dados, x: 6 + (k % 4) * 9, y: 72 + (k % 4) * 6 + (k > 3 ? 6 : 0), h: ALTURA }));
-          } else await trocarMeu(nome, dados);
-        } catch (e) { alert('Personagem não colocado: ' + e.message); }
-        b.disabled = false; atualizar();
-      };
-      return b;
-    }));
-
-  const remover = ehMestre ? botao('Remover selecionado', async () => {
-    await exec(tabela().delete().eq('id', selecionada)); selecionar(null); atualizar();
-  }, { disabled: true }) : botao('Remover meu personagem', async () => {
-    await exec(tabela().delete().eq('dono_id', perfil.id)); atualizar();
-  }, { disabled: true });
-  const controles = ehMestre ? h('div', { className: 'linha' },
-    h('label', { className: 'campo' }, h('span', {}, 'Cenário'), fundo),
-    importar('jogador', 'Importar jogador'), importar('inimigo', 'Importar inimigo'),
-    h('label', { className: 'campo' }, h('span', {}, 'Este boneco é'), quem), remover,
-    botao('Limpar cena', async () => {
-      if (!confirm('Remover todos os personagens da cena?')) return;
-      await exec(tabela().delete().not('id', 'is', null)); atualizar();
-    }, { className: 'perigo' })) : h('div', { className: 'linha' }, meuArquivo(), remover);
-
-  const combate = (atual, participantes = [], eventos = []) => {
-    gente = participantes; listarQuem();
-    mesa.renderizar(atual, participantes, eventos);
-  };
-  return { el: h('section', {}, palco, mesa.times, mesa.hist, galeria, controles, situacao), renderizar, combate };
+  return { el, ajustes, renderizar, combate: renderizarCombate, escolherSprite, definirSprite, spriteDe };
 }
