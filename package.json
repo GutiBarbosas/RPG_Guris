@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "bash tests/banco.sh && node --test --test-concurrency=1 tests/api.test.mjs tests/sistema.test.mjs tests/monstros.test.mjs tests/melhorias.test.mjs tests/reacao.test.mjs tests/mestre.test.mjs tests/desfazer.test.mjs tests/config.test.mjs",
+    "test": "bash tests/banco.sh && node --test --test-concurrency=1 tests/api.test.mjs tests/sistema.test.mjs tests/monstros.test.mjs tests/melhorias.test.mjs tests/reacao.test.mjs tests/mestre.test.mjs tests/desfazer.test.mjs tests/nivel20.test.mjs tests/config.test.mjs",
     "test:e2e": "bash tests/banco.sh && python3 tests/e2e.py && bash tests/banco.sh && python3 tests/e2e_d10.py"
   },
   "devDependencies": {
