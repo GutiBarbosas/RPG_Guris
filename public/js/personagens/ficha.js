@@ -14,6 +14,7 @@ import { explicarCampos } from './explicar.js';
 import { cartazProcurado, trilhaNiveis, controlesMestre } from './cartaz.js';
 import { vantagens } from './vantagens.js';
 import { painelRecados } from './recados.js';
+import { chaveCompartilhar, painelGrupo } from './grupo.js';
 import { painelCatalogo } from '../catalogo/catalogo.js';
 import { modificador } from '../regras/regras.js';
 
@@ -137,14 +138,16 @@ export function abaPersonagem(perfil) {
     await exec(db.from('personagens').delete().eq('id', idFicha));
     selecionado = null; atualizar();
   }, { className: 'perigo' });
-  const topo = h('div', { className: 'linha' }, ehMestre ? [seletor, dono] : null, criar, ehMestre ? apagar : null);
+  const compartilhar = chaveCompartilhar();
+  const grupo = painelGrupo(perfil);
+  const topo = h('div', { className: 'linha' }, ehMestre ? [seletor, dono] : null, criar, ehMestre ? apagar : null, compartilhar.el);
 
   seletor.addEventListener('change', () => {
     if (haPendencias() && !confirm('Há alterações ainda não salvas nesta ficha. Trocar mesmo assim?')) { seletor.value = idFicha; return; }
     selecionado = seletor.value; atualizar();
   });
   if (ehMestre) el.append(acessos.el, permissoes.el, defsPainel.el, painelCatalogo().el);
-  el.append(topo, vazio, area);
+  el.append(topo, grupo.el, vazio, area);
 
   async function renderizar() {
     const [personagens, perms, defs, perfis] = await Promise.all([
@@ -169,6 +172,8 @@ export function abaPersonagem(perfil) {
     if (!ehMestre) criar.hidden = personagens.length > 0;
     vazio.textContent = selecionado ? '' : (ehMestre ? 'Nenhuma ficha ainda. Libere um jogador e crie a ficha dele.' : 'Você ainda não tem uma ficha.');
     if (selecionado !== idFicha) { area.replaceChildren(); atualFicha = null; idFicha = selecionado; }
+    await compartilhar.renderizar(selecionado);
+    await grupo.renderizar(selecionado);
     if (!selecionado) return;
     const [personagem, valores, itens, catalogo, recompensas, bonus] = await Promise.all([
       exec(db.from('personagens').select('*').eq('id', selecionado).maybeSingle()),
