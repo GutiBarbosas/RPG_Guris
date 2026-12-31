@@ -376,3 +376,12 @@ body:has(.batalha:not([hidden]))::before { content: ""; position: fixed; inset: 
 .inv-fantasma{position:fixed;width:56px;height:56px;z-index:99;translate:-50% -50%}
 .inv-previa{width:48px;height:48px;image-rendering:pixelated}
 .inv-nums{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.inv-nums span{border:1px solid #d6a443;border-radius:4px;padding:2px 8px}
+
+/* Busca de lutadores, monstros e sprites */
+.lutar[hidden], .galeria-sprites button[hidden], details.cartao[hidden] { display: none; }
+
+/* Fichas do grupo (só leitura) */
+.folha-grupo { overflow-wrap: anywhere; }
+.folha-topo { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.folha-topo img { max-height: 150px; max-width: 150px; object-fit: contain; }
+.texto-livre { white-space: pre-wrap; }
