@@ -44,7 +44,8 @@ export function destaques() {
       nivel.textContent = p.nivel;
       nome.textContent = p.nome;
       linha.textContent = [p.classe, p.raca].filter(Boolean).join(' · ');
-      const nova = JSON.stringify([hakis, habs, itens, cat.haki_tipos]);
+      const vant = (await exec(db.from('vantagens_ficha').select('aprovadas').eq('personagem_id', p.id).maybeSingle()))?.aprovadas ?? [];
+      const nova = JSON.stringify([hakis, habs, itens, cat.haki_tipos, vant]);
       if (nova === assinatura) return;
       assinatura = nova;
       haki.replaceChildren(...cat.haki_tipos.map((t) => {
@@ -61,8 +62,16 @@ export function destaques() {
         : [h('p', { className: 'suave' }, 'Nenhuma técnica ainda.')]));
       const armas = itens.filter((i) => i.equipado && i.quantidade > 0)
         .map((i) => [i, cat.equipamentos.find((e) => e.id === i.equipamento_id)]).filter(([, e]) => e?.espaco === 'arma');
+      // Mesma conta do banco (017/018): vantagem e grau da arma não somam, vale o maior.
+      const dano = (e) => {
+        const grau = e.bonus?.dano ?? 0;
+        const [nome, valor] = vant.includes('arma_lendaria') ? ['Arma lendária', 2] : vant.includes('arma_de_qualidade') ? ['Arma de qualidade', 1] : ['', 0];
+        const extra = Math.max(0, valor - grau);
+        return `Dano da arma: ${e.dano + grau + extra}` + (grau ? ` · grau +${grau}` : '')
+          + (nome ? (extra ? ` · ${nome} +${extra}` : ` · ${nome} não soma com o grau`) : '');
+      };
       arma.replaceChildren(...(armas.length ? armas.map(([i, e]) => h('div', { className: 'arma' },
-        h('strong', {}, i.nome), h('span', {}, e.raridade), h('span', {}, e.efeitos)))
+        h('strong', {}, i.nome), h('span', {}, e.raridade), h('span', {}, dano(e)), h('span', {}, e.efeitos)))
         : [h('p', { className: 'suave' }, 'Nenhuma arma equipada.')]));
     },
   };

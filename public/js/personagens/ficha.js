@@ -71,7 +71,7 @@ function ficha(id, ehMestre) {
     return h('section', {}, h('h2', {}, titulo), titulo === 'Identidade' ? enviar : null, grade);
   });
   const extras = camposDaFicha(id, ehMestre);
-  const inv = inventario(id);
+  const inv = inventario(id, ehMestre);
   const sis = sistema(id, ehMestre);
   const recados = painelRecados(id, ehMestre);
   const mods = {};
@@ -104,7 +104,7 @@ function ficha(id, ehMestre) {
       imagem.mostrar(personagem.imagem_id);
       enviar.hidden = !pode('imagem');
       extras.renderizar(defs, valores);
-      inv.renderizar(itens, pode('inventario'), catalogo.equipamentos);
+      inv.renderizar(itens, pode('inventario'), catalogo.equipamentos, personagem);
       explicarCampos(campos, personagem, catalogo, itens);
       cartaz.atualizar(personagem, recompensas);
       trilha.atualizar(personagem, catalogo);
