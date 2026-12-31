@@ -12,6 +12,7 @@ import { montarLayout } from './layout.js';
 import { sistema, carregarCatalogo } from './sistema.js';
 import { explicarCampos } from './explicar.js';
 import { cartazProcurado, trilhaNiveis, controlesMestre } from './cartaz.js';
+import { painelRecados } from './recados.js';
 import { painelCatalogo } from '../catalogo/catalogo.js';
 import { modificador } from '../regras/regras.js';
 
@@ -71,6 +72,7 @@ function ficha(id, ehMestre) {
   const extras = camposDaFicha(id, ehMestre);
   const inv = inventario(id);
   const sis = sistema(id, ehMestre);
+  const recados = painelRecados(id, ehMestre);
   const mods = {};
   const el = h('div');
   const cartaz = cartazProcurado(imagem.el);
@@ -86,7 +88,7 @@ function ficha(id, ehMestre) {
         layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, sis, ehMestre,
           cartaz: cartaz.el, trilha: trilha.el, mestreFicha: mestreFicha?.el });
         for (const [coluna] of GRUPOS[1][1]) { mods[coluna] = h('strong', { className: 'mod' }); campos[coluna].el.append(mods[coluna]); }
-        el.append(layout.el);
+        el.append(layout.el, recados.el);
       }
       dados = personagem;
       const d10 = personagem.sistema === 'd10';
@@ -106,6 +108,7 @@ function ficha(id, ehMestre) {
       trilha.atualizar(personagem, catalogo);
       mestreFicha?.atualizar(personagem, bonus);
       await sis.renderizar(personagem, catalogo, itens);
+      await recados.renderizar();
     },
   };
 }
