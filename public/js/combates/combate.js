@@ -9,6 +9,8 @@ import { painelRolagens } from '../rolagens/rolagens.js';
 import { painelMonstros } from '../monstros/monstros.js';
 import { painelTurno } from './acoes.js';
 import { painelCena } from './cena.js';
+import { classeEvento } from './log.js';
+import { painelEncerrar } from './encerrar.js';
 
 const ordenar = (ps) => [...ps].sort((a, b) =>
   (b.iniciativa ?? -Infinity) - (a.iniciativa ?? -Infinity) || a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -111,6 +113,7 @@ export function abaCombate(perfil) {
   // ----- combate ativo -----
   const titulo = h('h2');
   const turno = painelTurno(ehMestre);
+  const encerrar = ehMestre ? painelEncerrar() : null;
   const participantes = h('div');
   const eventos = h('ul', { className: 'historico' });
   const addSel = h('select', { 'aria-label': 'Adicionar participante' });
@@ -129,9 +132,7 @@ export function abaCombate(perfil) {
         await exec(db.from('eventos_combate').insert({ combate_id: combateId, texto: anotacao.value.trim() }));
         anotacao.value = ''; atualizar();
       })),
-      botao('Encerrar combate', async () => {
-        if (confirm('Encerrar o combate? Ele fica no histórico e não pode ser reaberto.')) await rpc('encerrar_combate', { p_id: combateId });
-      }, { className: 'perigo' }),
+      encerrar.el,
     ] : null,
     h('h3', {}, 'Acontecimentos'), eventos);
 
@@ -166,7 +167,7 @@ export function abaCombate(perfil) {
         corpo.replaceChildren(h('h3', {}, 'Participantes'),
           h('ul', {}, ordenar(ps).map((p) => h('li', {}, `${p.nome}: vida ${p.vida_atual}/${p.vida_max}, iniciativa ${p.iniciativa ?? '—'}${p.condicoes ? ', ' + p.condicoes : ''}`))),
           h('h3', {}, 'Acontecimentos'),
-          h('ul', { className: 'historico' }, evs.map((e) => h('li', {}, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em))))));
+          h('ul', { className: 'historico' }, evs.map((e) => h('li', { className: classeEvento(e.texto) }, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em))))));
       } catch (e) { corpo.textContent = 'Não foi possível carregar: ' + e.message; }
     });
     return { el: d, atualizar() {} };
@@ -192,7 +193,6 @@ export function abaCombate(perfil) {
       listarP = lista(participantes);
     }
     listarAntigos(combates.filter((c) => c.status === 'encerrado'), (c) => c.id, cartaoAntigo);
-    monstros?.renderizar(listaMonstros);
 
     let presentes = [];
     if (atual) {
@@ -204,12 +204,14 @@ export function abaCombate(perfil) {
       presentes = ps;
       listarP(ordenar(ps).map((p) => ({ ...p, vez: p.id === atual.vez })), (p) => p.id, (p) => cartaoParticipante(p, ehMestre));
       await turno.renderizar(atual, ordenar(ps));
+      await encerrar?.renderizar(atual, ordenar(ps));
       const nova = `${evs.length}:${evs[0]?.id}`;
       if (nova !== assinaturaEventos) {
         assinaturaEventos = nova;
-        eventos.replaceChildren(...evs.map((e) => h('li', {}, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em)))));
+        eventos.replaceChildren(...evs.map((e) => h('li', { className: classeEvento(e.texto) }, e.texto + ' ', h('span', { className: 'suave' }, quando(e.criado_em)))));
       }
     }
+    monstros?.renderizar(listaMonstros, atual, presentes, personagens);
     if (ehMestre) {
       const fora = personagens.filter((p) => !presentes.some((x) => x.personagem_id === p.id));
       const ops = [...fora.map((p) => [`p:${p.id}`, p.nome]), ...listaMonstros.map((m) => [`m:${m.id}`, `Monstro: ${m.nome}`])];
