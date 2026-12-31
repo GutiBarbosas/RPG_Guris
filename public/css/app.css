@@ -105,7 +105,6 @@ nav button[aria-selected="true"], .abas button[aria-selected="true"] { backgroun
 .pericia { display: flex; width: 100%; justify-content: space-between; margin-bottom: 4px; padding: 4px 8px; text-align: left; }
 .resultado { color: #ffd27a; font-weight: 700; overflow-wrap: anywhere; }
 .participante.da-vez { border: 2px solid #e0484e; }
-.turno .linha > select { flex: 1 1 150px; }
 
 /* Balões de explicação */
 .ajuda { font-size: .75rem; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; color: #d6a443; border: 1px solid #d6a443; font-weight: 700; flex: none; }
@@ -121,13 +120,6 @@ nav button[aria-selected="true"], .abas button[aria-selected="true"] { backgroun
 .balao p { margin: 2px 0; }
 .com-dica { display: grid; grid-template-columns: minmax(0, 1fr) 22px; gap: 4px; align-items: center; }
 
-/* Cena ilustrativa do combate */
-.cena { position: relative; aspect-ratio: 1672 / 941; background: url(../img/cena/fundo-praca.webp) center / 100% 100%; overflow: hidden; border-radius: 6px; }
-.cena img { position: absolute; user-select: none; }
-.cena img.pixel { image-rendering: pixelated; }
-.cena img[draggable="false"] { -webkit-user-drag: none; }
-.cena img.sel { outline: 2px dashed #fff; }
-.cena img { touch-action: none; }
 
 /* Ficha em estilo pixel (só aparência) */
 @font-face { font-family: Pixel; src: url(../fonts/pixel.woff2) format("woff2"); font-display: swap; }
@@ -285,16 +277,7 @@ nav button[aria-selected="true"], .abas button[aria-selected="true"] { backgroun
   .f-arte, .f-haki, .f-tec, .f-arma { min-width: 0; }
 }
 
-/* Combate: janelas ornamentadas no estilo dos RPGs clássicos */
-.turno .janela { position: relative; margin: 18px 8px; padding: 14px 16px; color: #f7f1de; text-shadow: 1px 1px #000; border: 4px solid #e2b85a; border-radius: 6px;
-  background: linear-gradient(#2c4bb0, #172a72 45%, #080f36); box-shadow: 0 0 0 2px #3a2408, 0 0 0 5px #9c7430, 0 0 0 7px #000; }
-.turno .janela::before, .turno .janela::after { content: "◆"; position: absolute; top: -14px; color: #ffd978; font-size: 20px; line-height: 20px; text-shadow: 2px 2px #000; }
-.turno .janela::before { left: -11px; } .turno .janela::after { right: -11px; }
-.turno .janela:empty { display: none; }
 .comandos { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; margin: 8px 0; }
-.turno .comandos button { font: 1.15rem Pixel, system-ui, sans-serif; text-align: left; background: none; border: 0; border-bottom: 1px solid #e2b85a88; color: inherit; }
-.turno .comandos button:hover, .turno .comandos button:focus-visible { background: linear-gradient(90deg, #e2b85a66, #0000); color: #ffe9a8; }
-.turno .comandos button:hover::before, .turno .comandos button:focus-visible::before { content: "☞ "; }
 
 /* Aba Mestre (015) */
 .mestre .pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 8px; }
@@ -323,23 +306,73 @@ body:has(.batalha:not([hidden]))::before { content: ""; position: fixed; inset: 
 .mesa-d10.def { background: #1f4a7a; } .mesa-d10.critico { background: #b8860b; } .mesa-d10.falha { background: #444; }
 .mesa-d10.girando { animation: girar .35s linear infinite; }
 .mesa-resultado { left: 50%; bottom: 3%; font: 700 clamp(14px, 4cqw, 34px) Pixel, system-ui, sans-serif; color: #ffd978; text-shadow: 2px 2px #000, -2px -2px #000; z-index: 2; }
-.janela-ff { background: linear-gradient(#23308a, #0b1045); border: 3px solid #e8e8f0; border-radius: 8px; box-shadow: 0 0 0 2px #000; color: #fff; padding: 8px 10px; margin: 8px 2px; font-size: .9rem; }
-.janela-ff[hidden] { display: none; }
-.times { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; }
-.times p { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
-.times .vez { color: #ffd978; } .times .vez span:first-child::before { content: "☞ "; }
-.janela-ff.hist { list-style: none; height: 8em; overflow: auto; }
-.hist.janela-ff li { border-bottom: 1px solid #fff3; padding: 2px 0; }
+.janela-ff { background: linear-gradient(#23308a, #0b1045); border: 3px solid #e2b85a; border-radius: 8px; box-shadow: 0 0 0 2px #000; color: #fff; text-shadow: 1px 1px #000; }
 
-/* Popup de dados */
-.abrir-dado { margin: 10px 0; font-weight: 700; border-color: #d6a443; }
-.popup-dado { width: 360px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 14px; background: #141b30; color: #eee; border: 3px solid #d6a443; border-radius: 8px; }
-.popup-dado::backdrop { background: #000a; }
-.popup-dado h3 { margin: 0 0 10px; }
-.popup-dado .faces { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.popup-dado .faces button { flex: 1; min-width: 46px; }
-.popup-dado button[aria-pressed="true"] { background: #d6a443; color: #17100a; }
-.popup-dado .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.popup-dado input:not([type="checkbox"]) { width: 100%; min-width: 0; box-sizing: border-box; }
-.popup-dado .popup-rolar { background: #7a2a20; color: #fff; font-weight: 700; }
-.popup-resultado { min-height: 1.4em; font-size: 22px; font-weight: 700; color: #ffd978; text-align: center; overflow-wrap: anywhere; }
+/* Tela única da batalha: tudo dentro de um quadro 16:9, medido pela largura dele. */
+.arena-caixa { margin-bottom: 12px; }
+.arena-caixa:fullscreen { display: flex; flex-direction: column; justify-content: center; align-items: center; background: #000; }
+.arena { position: relative; width: min(100%, calc((100vh - 70px) * 16 / 9)); min-width: min(100%, 640px); margin: 0 auto; aspect-ratio: 16 / 9;
+  background: center / 100% 100%; overflow: hidden; border-radius: 8px; container-type: inline-size; user-select: none; }
+.arena > * { font: clamp(9px, 1.55cqw, 26px)/1.3 Pixel, system-ui, sans-serif; }
+.arena > .mesa-camada { position: absolute; }
+.arena button { font: inherit; color: inherit; }
+/* Todo lutador tem a mesma altura; o sprite é recortado antes (sprites.js). */
+.arena .lutador { position: absolute; translate: -50% -100%; height: 29%; padding: 0; border: 0; background: none; display: flex; justify-content: center; }
+.lutador img { height: 100%; width: auto; max-width: 17cqw; object-fit: contain; object-position: bottom; filter: drop-shadow(0 .4cqw .2cqw #0008); pointer-events: none; }
+.lutador .etiqueta { position: absolute; bottom: 100%; left: 50%; translate: -50% 0; white-space: nowrap; background: #0b1045dd; border-radius: 4px; padding: 0 .4em; font-size: .82em; color: #fff; text-align: center; }
+.lutador .etiqueta small { display: block; color: #ffd978; max-width: 12cqw; overflow: hidden; text-overflow: ellipsis; }
+.arena .vida, .da-vez-ficha .vida { display: block; height: .45cqw; background: #000; }
+.vida i { display: block; height: 100%; background: #3fce5a; transition: width .4s; }
+.vida.vigor-barra i { background: #3aa7ff; }
+.lutador.vez img { filter: drop-shadow(0 0 .7cqw #ffd978) drop-shadow(0 0 .3cqw #ffd978); }
+.lutador.marcado .etiqueta { outline: .2cqw solid #ff5a5a; }
+.lutador.caido img { filter: grayscale(1) opacity(.45); }
+.arena .da-vez-ficha { position: absolute; left: 1%; top: 1.5%; width: 22%; padding: .4em .8em; z-index: 3; }
+.da-vez-ficha strong { display: block; color: #ffd978; }
+.arena .ultimo { position: absolute; left: 27%; right: 20%; top: 1.5%; z-index: 3; padding: .35em .8em; text-align: center; overflow-wrap: anywhere; }
+.arena .rodada { position: absolute; right: 1%; top: 1.5%; z-index: 3; min-width: 15%; padding: .4em .8em; text-align: center; }
+.arena .hist { position: absolute; right: 1%; top: 13%; width: 40%; max-height: 62%; overflow: auto; margin: 0; padding: .4em .8em; list-style: none; z-index: 7; font-size: clamp(9px, 1.25cqw, 20px); }
+.hist li { border-bottom: 1px solid #fff3; padding: .15em 0; }
+.arena .menu { position: absolute; left: 1%; bottom: 1.5%; width: 20%; padding: .3em; z-index: 4; }
+.arena .sub { position: absolute; left: 22%; bottom: 1.5%; width: 34%; max-height: 60%; overflow: auto; padding: .3em; z-index: 5; }
+.arena .menu button, .arena .sub button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: .12em .6em; }
+.arena .menu button:hover, .arena .menu button.on, .arena .sub button:hover:not(:disabled) { background: #e2b85a; color: #17100a; text-shadow: none; }
+.arena .menu button:hover::before, .arena .menu button.on::before { content: "☞ "; }
+.sub .comandos { display: block; margin: 0; } .sub strong { color: #ffd978; display: block; padding: 0 .6em; }
+.sub p, .menu small { margin: 0; padding: 0 .6em; display: block; }
+.arena .reacao { position: absolute; left: 50%; top: 42%; translate: -50% -50%; width: 46%; padding: .8em 1em; text-align: center; z-index: 8; }
+.reacao p { margin: 0 0 .5em; }
+.arena .reacao button { display: block; width: 100%; margin-top: .4em; background: #0d1427; border: 2px solid #e2b85a; border-radius: 6px; }
+.arena .reacao button:hover { background: #e2b85a; color: #17100a; text-shadow: none; }
+.arena .fora { position: absolute; right: 1%; bottom: 1%; color: #fff; text-shadow: 1px 1px #000; z-index: 3; }
+.barra-arena { justify-content: center; }
+.barra-arena > button { flex: 0 0 auto; }
+
+/* Escolha de sprite e preparação */
+.escolha { width: min(680px, calc(100vw - 24px)); padding: 14px; }
+.escolha::backdrop { background: #000b; }
+.galeria-sprites { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 50vh; overflow: auto; margin-bottom: 8px; }
+.galeria-sprites button { display: flex; flex-direction: column; align-items: center; gap: 4px; background: #0d1427; color: #fff; min-width: 0; }
+.galeria-sprites img { height: 100px; max-width: 100%; object-fit: contain; }
+.galeria-sprites span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.lutar { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mini-sprite { width: 100%; height: 108px; display: flex; justify-content: center; align-items: flex-end; }
+.mini-sprite img { height: 92px; max-width: 100%; object-fit: contain; }
+
+/* Inventário */
+.inv-colunas{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.inv-boneco{display:grid;grid-template-columns:72px 1fr 72px;grid-template-rows:repeat(4,72px);gap:6px}
+.inv-boneco>:first-child{grid-column:2;grid-row:1/4;width:100%;height:100%;object-fit:contain;min-height:0}
+.inv-vaga,.inv-cel{background:#0d1427;border:2px solid #39406a;border-radius:4px;display:grid;place-items:center;min-width:0;color:#8e96b8;font-size:12px;text-align:center}
+.inv-vaga{border-style:dashed}
+.v0{grid-area:1/1}.v1{grid-area:1/3}.v2{grid-area:2/1}.v3{grid-area:2/3}.v4{grid-area:3/3}.v5{grid-area:3/1}.v6{grid-area:4/2;width:72px;justify-self:center}
+.inv-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px}
+.inv-cel{aspect-ratio:1}
+.inv .incomum{border-color:#4fae62}.inv .raro{border-color:#3f7fd6}.inv .lendario{border-color:#ffd978;box-shadow:inset 0 0 8px #f2c14e}.inv .sel{outline:2px solid #fff}
+.inv button.inv-item{width:100%;height:100%;border:0;background:none;padding:3px;position:relative;touch-action:none}
+.inv-item img,.inv-fantasma{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
+.inv-item b,.inv-item i{position:absolute;font-size:11px;font-style:normal}
+.inv-item b{right:3px;bottom:0}.inv-item i{left:2px;top:0;background:#a32d3d;color:#fff;padding:0 3px}
+.inv-fantasma{position:fixed;width:56px;height:56px;z-index:99;translate:-50% -50%}
+.inv-previa{width:48px;height:48px;image-rendering:pixelated}
+.inv-nums{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.inv-nums span{border:1px solid #d6a443;border-radius:4px;padding:2px 8px}
