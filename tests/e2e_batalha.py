@@ -89,7 +89,7 @@ def main():
             sql('update public.monstros set vida_max=200, vida_atual=200')
             expect(m.get_by_label('Pirata (quantidade)')).to_be_visible()
             m.get_by_role('button', name='Sprite de Novo personagem').click(); m.locator('dialog.escolha button[title="Lutador"]').click()
-            m.get_by_role('button', name='Sprite de Pirata').click(); expect(m.locator('dialog.escolha')).to_be_visible()
+            m.get_by_role('button', name='Sprite de Pirata', exact=True).click(); expect(m.locator('dialog.escolha')).to_be_visible()
             m.screenshot(path='/tmp/t-escolha.png')
             m.locator('dialog.escolha button[title="Capitão"]').click(); expect(m.locator('dialog.escolha')).to_be_hidden()
             m.get_by_label('Pirata (quantidade)').fill('7'); botao(m, '⚔ Começar batalha').click(); m.wait_for_timeout(600)
