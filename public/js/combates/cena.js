@@ -5,7 +5,7 @@ import { atualizar } from '../core/sync.js';
 import { painelMesa } from './mesa.js';
 import { painelTurno } from './acoes.js';
 import { classeEvento } from './log.js';
-import { PRONTOS, PADRAO, preparar, pintarSprite } from './sprites.js';
+import { PRONTOS, PADRAO, preparar, pintarSprite, simples, spriteDoNome } from './sprites.js';
 
 export const FUNDOS = [['fundo', 'Porto pirata'], ['fundo-praca', 'Praça da fonte'], ['fundo-canal', 'Cidade do canal'], ['fundo-cerejeiras', 'Vila das cerejeiras']];
 export const LIMITE = { jogador: 5, inimigo: 6 };
@@ -34,7 +34,8 @@ export function painelCena(perfil) {
   // O boneco que o jogador escolheu vale mais que um colocado sem dono.
   const pecaDe = (nome) => pecas.find((x) => x.quem === nome && x.dono_id) ?? pecas.find((x) => x.quem === nome)
     ?? pecas.find((x) => !x.quem && x.nome === nome);
-  const spriteDe = (nome, lado) => (pecaDe(nome) ?? pecaDe(semNumero(nome)))?.dados ?? PADRAO[lado];
+  const spriteDe = (nome, lado) => (pecaDe(nome) ?? pecaDe(semNumero(nome)))?.dados
+    ?? spriteDoNome(nome) ?? spriteDoNome(semNumero(nome)) ?? PADRAO[lado];
 
   // Grava qual sprite representa o participante. A linha antiga sai e entra outra.
   async function definirSprite(nome, lado, dados) {
@@ -65,7 +66,11 @@ export function painelCena(perfil) {
           fechar(dados);
         } catch (e) { alert('Imagem não salva: ' + e.message); entrada.value = ''; }
       };
-      janela.replaceChildren(h('h3', {}, 'Escolha o sprite'),
+      const busca = h('input', { type: 'search', placeholder: 'Buscar pelo nome', 'aria-label': 'Buscar sprite' });
+      busca.oninput = () => {
+        for (const b of janela.querySelectorAll('.galeria-sprites button')) b.hidden = !simples(b.title).includes(simples(busca.value));
+      };
+      janela.replaceChildren(h('h3', {}, 'Escolha o sprite'), busca,
         h('div', { className: 'galeria-sprites' }, opcoes.map(([src, nome]) => {
           const img = h('img', { alt: '' });
           pintarSprite(img, src);

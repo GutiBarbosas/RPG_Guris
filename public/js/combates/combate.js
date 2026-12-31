@@ -8,7 +8,7 @@ import { atualizar } from '../core/sync.js';
 import { painelRolagens } from '../rolagens/rolagens.js';
 import { painelMonstros } from '../monstros/monstros.js';
 import { painelCena, LIMITE } from './cena.js';
-import { pintarSprite, PADRAO } from './sprites.js';
+import { pintarSprite, PADRAO, simples } from './sprites.js';
 import { classeEvento } from './log.js';
 import { painelEncerrar } from './encerrar.js';
 
@@ -148,8 +148,19 @@ export function abaCombate(perfil) {
     } }, img);
   }
 
+  const busca = h('input', { type: 'search', placeholder: 'Buscar lutador pelo nome', 'aria-label': 'Buscar lutador' });
+  // Esconde quem não bate com a busca, sem perder quem já foi marcado.
+  function filtrar() {
+    for (const cartao of escolhas.children) {
+      const e = cartao.querySelector('[data-tipo]');
+      const marcado = e.type === 'checkbox' ? e.checked : Number(e.value) > 0;
+      cartao.hidden = !marcado && !simples(cartao.textContent).includes(simples(busca.value));
+    }
+  }
+  busca.oninput = filtrar;
+
   const iniciar = h('section', {}, h('h2', {}, 'Preparar a batalha'), nomeCombate,
-    h('p', { className: 'suave' }, `Até ${LIMITE.jogador} jogadores e ${LIMITE.inimigo} inimigos. Toque no desenho para trocar o sprite.`), escolhas,
+    h('p', { className: 'suave' }, `Até ${LIMITE.jogador} jogadores e ${LIMITE.inimigo} inimigos. Toque no desenho para trocar o sprite.`), busca, escolhas,
     botao('⚔ Começar batalha', async () => {
       const marcados = [...escolhas.querySelectorAll('[data-tipo]')];
       const personagens = marcados.filter((e) => e.dataset.tipo === 'p' && e.checked).map((e) => e.value);
@@ -257,6 +268,7 @@ export function abaCombate(perfil) {
           ...listaMonstros.map((m) => h('div', { className: 'lutar' }, botaoSprite('m:' + m.id, m.nome, 'inimigo'),
             h('label', { className: 'campo' }, h('span', {}, `${m.nome} (quantidade)`),
               h('input', { type: 'number', min: 0, max: LIMITE.inimigo, value: antes.get(m.id) ?? 0, 'data-tipo': 'm', 'data-id': m.id })))));
+        filtrar();
       }
     }
     await rolagens.renderizar();

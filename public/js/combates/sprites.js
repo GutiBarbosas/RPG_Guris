@@ -1,8 +1,17 @@
 // Sprites da batalha: os prontos, a importação e o recorte que deixa todos do mesmo tamanho.
 import { h } from '../core/dom.js';
+import { EXTRAS } from './sprites-extras.js';
 
 export const PRONTOS = [['img/cena/jog-lutador.webp', 'Lutador'], ['img/cena/jog-espadachim.webp', 'Espadachim'],
-  ['img/cena/jog-mascarado.webp', 'Mascarado'], ['img/cena/capitao.webp', 'Capitão'], ['img/cena/p2.webp', 'Pirata']];
+  ['img/cena/jog-mascarado.webp', 'Mascarado'], ['img/cena/capitao.webp', 'Capitão'], ['img/cena/p2.webp', 'Pirata'], ...EXTRAS];
+const POR_NOME = new Map(EXTRAS.map(([src, nome]) => [simples(nome), src]));
+
+/** Texto sem acentos e em minúsculas, para comparar nomes e buscar. */
+export function simples(texto) {
+  return String(texto ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+}
+/** Desenho que tem o mesmo nome do participante, se houver. */
+export const spriteDoNome = (nome) => POR_NOME.get(simples(nome));
 export const PADRAO = { jogador: 'img/cena/jog-espadachim.webp', inimigo: 'img/cena/p2.webp' };
 
 // Apaga fundo liso ligado às bordas e reduz mantendo a transparência.
