@@ -4,7 +4,8 @@
 export const ATRIBUTOS = [['forca', 'Força'], ['destreza', 'Destreza'], ['constituicao', 'Constituição'],
   ['inteligencia', 'Inteligência'], ['sabedoria', 'Sabedoria'], ['carisma', 'Carisma']];
 export const DIFICULDADES = [['Muito fácil', 6], ['Fácil', 8], ['Normal', 11], ['Difícil', 14], ['Muito difícil', 17], ['Extraordinária', 20]];
-export const XP_NIVEL = [0, 150, 375, 700, 1100, 1500, 2000, 2600, 3300, 4000];
+export const XP_NIVEL = [0, 150, 375, 700, 1100, 1500, 2000, 2600, 3300, 4000,
+  4800, 5600, 6500, 7400, 8400, 9400, 10500, 11600, 12800, 14000];
 export const PONTOS = 8, MAX_DISTRIBUICAO = 14, MAX_ATRIBUTO = 18;
 
 export const modificador = (valor) => Math.floor((valor - 10) / 2);
