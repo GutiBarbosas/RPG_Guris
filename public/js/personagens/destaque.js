@@ -63,11 +63,14 @@ export function destaques() {
       const armas = itens.filter((i) => i.equipado && i.quantidade > 0)
         .map((i) => [i, cat.equipamentos.find((e) => e.id === i.equipamento_id)]).filter(([, e]) => e?.espaco === 'arma');
       // Mesma conta do banco (017/018): vantagem e grau da arma não somam, vale o maior.
+      armas.sort(([, a], [, b]) => !!a.sorteio - !!b.sorteio);
+      // Com duas armas, o bônus de dano das duas soma no golpe.
+      const soma = armas.reduce((t, [, e]) => t + (e.bonus?.dano ?? 0), 0);
       const dano = (e) => {
-        const grau = e.bonus?.dano ?? 0;
+        const grau = soma;
         const [nome, valor] = vant.includes('arma_lendaria') ? ['Arma lendária', 2] : vant.includes('arma_de_qualidade') ? ['Arma de qualidade', 1] : ['', 0];
         const extra = Math.max(0, valor - grau);
-        return `Dano da arma: ${e.dano + grau + extra}` + (grau ? ` · grau +${grau}` : '')
+        return `Dano da arma: ${e.dano + grau + extra}` + (grau ? ` · ${armas.length > 1 ? 'armas' : 'grau'} +${grau}` : '')
           + (nome ? (extra ? ` · ${nome} +${extra}` : ` · ${nome} não soma com o grau`) : '');
       };
       arma.replaceChildren(...(armas.length ? armas.map(([i, e]) => h('div', { className: 'arma' },

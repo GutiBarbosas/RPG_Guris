@@ -107,7 +107,8 @@ function ficha(id, ehMestre) {
       imagem.mostrar(personagem.imagem_id);
       enviar.hidden = !pode('imagem');
       extras.renderizar(defs, valores);
-      inv.renderizar(itens, pode('inventario'), catalogo.equipamentos, personagem);
+      const vf = await exec(db.from('vantagens_ficha').select('aprovadas').eq('personagem_id', id)).catch(() => []);
+      inv.renderizar(itens, pode('inventario'), catalogo.equipamentos, personagem, vf[0]?.aprovadas?.includes('duas_maos'));
       await tal.renderizar(personagem);
       explicarCampos(campos, personagem, catalogo, itens);
       cartaz.atualizar(personagem, recompensas);

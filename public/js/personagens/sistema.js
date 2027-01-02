@@ -66,7 +66,7 @@ export function sistema(id, ehMestre) {
       aviso.textContent = !ehMestre && !virgem && p.sistema === 'livre' ? 'Ficha em modo livre. Peça ao mestre para montá-la no sistema D10.' : '';
       aviso.hidden = !aviso.textContent;
       if (!montar.el.hidden) montar.atualizar({ p, cat, itens, confirmar: (escolhas) => rpc('montar_personagem', { p_id: id, ...escolhas }) });
-      const [profs, habs, hakis, pend, trans, tecs, usos, esquiva] = await Promise.all([
+      const [profs, habs, hakis, pend, trans, tecs, usos, esquiva, reforco, doSet] = await Promise.all([
         exec(db.from('proficiencias').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('habilidades_de', { p_id: id })) : [],
         exec(db.from('haki_personagem').select('*').eq('personagem_id', id)),
@@ -75,12 +75,20 @@ export function sistema(id, ehMestre) {
         exec(db.from('tecnicas_nivel').select('*').eq('personagem_id', id)),
         exec(db.from('usos_habilidade').select('*').eq('personagem_id', id)).catch(() => []),
         exec(db.from('esquiva_mestre').select('personagem_id').eq('personagem_id', id)),
+        ehMestre ? exec(db.from('bonus_mestre').select('id').eq('personagem_id', id).eq('motivo', 'reforco_mestre')) : [],
+        ehMestre ? exec(db.from('itens').select('equipamento_id').eq('personagem_id', id)) : [],
       ]);
+      const faixa = Math.max(0, ...doSet.map((i) => cat.equipamentos.find((e) => e.id === i.equipamento_id)?.set_faixa ?? 0));
+      const funcaoClasse = cat.classes.find((c) => c.id === p.classe_id)?.funcao;
+      const kit = funcaoClasse === 'tanque' ? 'do Marinheiro'
+        : { espadachim: 'do Espadachim', atirador: 'do Atirador', medico: 'da Médica' }[p.classe_id];
       const grau = new Map(profs.map((x) => [x.pericia_id, x.grau]));
       await destaque.atualizar(p, cat, itens, hakis, habs);
       if (d10) await avisarSubida(p, cat, pend, progresso.el);
 
-      recursos.desenhar([d10, p.vigor_atual, p.vigor_max, p.iniciativa_bonus], () => d10 && [
+      const funcao = { tanque: 'Tanque', dps: 'DPS', suporte: 'Suporte' }[cat.classes.find((c) => c.id === p.classe_id)?.funcao];
+      recursos.desenhar([d10, p.vigor_atual, p.vigor_max, p.iniciativa_bonus, funcao, p.capitao], () => d10 && [
+        h('p', { className: 'suave' }, [funcao && `Função: ${funcao}`, p.capitao && '★ Capitão do bando'].filter(Boolean).join(' · ')),
         h('div', { className: 'numeros' },
           h('div', { className: 'q-vigor' }, h('span', {}, 'Vigor'), h('strong', { className: 'vigor' }, `${p.vigor_atual}/${p.vigor_max}`)),
           h('div', { className: 'q-iniciativa' }, h('span', {}, 'Iniciativa'), h('strong', {}, sinal(p.iniciativa_bonus)))),
@@ -168,7 +176,7 @@ export function sistema(id, ehMestre) {
         h('ul', { className: 'historico' }, trans.map((t) => h('li', {}, `${t.valor > 0 ? '+' : ''}${t.valor} (saldo ${t.saldo}) `,
           h('span', { className: 'suave' }, quando(t.criado_em)))))) : null);
 
-      mestre.desenhar(ehMestre ? [d10, p.nivel, p.fruta_id, cat.frutas, cat.equipamentos.length, profs, hakis, esquiva.length] : [], () => {
+      mestre.desenhar(ehMestre ? [d10, p.nivel, p.fruta_id, cat.frutas, cat.equipamentos.length, profs, hakis, esquiva.length, p.capitao, reforco.length, p.classe_id, faixa, kit] : [], () => {
         if (!ehMestre) return null;
         if (!d10) return h('p', { className: 'suave' }, 'Monte o personagem no sistema D10 para usar estas ações.');
         const xp = h('input', { type: 'number', value: 50, 'aria-label': 'XP a conceder' });
@@ -207,6 +215,19 @@ export function sistema(id, ehMestre) {
           h('div', { className: 'linha' }, cond, botao('Aplicar condição', () => rpc('definir_condicao', { p_cond: cond.value, p_ativa: true, p_personagem: id })),
             botao('Remover condição', () => rpc('definir_condicao', { p_cond: cond.value, p_ativa: false, p_personagem: id }))),
           botao('Descanso completo', () => rpc('descansar', { p_id: id })),
+          h('div', { className: 'linha' }, h('span', {}, `Capitão do bando: ${p.capitao ? 'sim' : 'não'}`),
+            botao(p.capitao ? 'Tirar o cargo' : 'Nomear capitão', () => rpc('definir_capitao', { p_id: id, p_sim: !p.capitao }))),
+          p.classe_id === 'atirador' && h('div', { className: 'linha' }, h('span', {}, `Reforço de mestre (+2 dano, +1 ataque, +8 PV): ${reforco.length ? 'ativo' : 'desligado'}`),
+            botao(reforco.length ? 'Desligar reforço' : 'Ligar reforço', () => rpc('definir_reforco', { p_id: id, p_sim: !reforco.length }), { disabled: !reforco.length && faixa >= 3 })),
+          kit && h('div', { className: 'linha' }, h('span', {}, `Set ${kit}: ${faixa ? ['Comum', 'Incomum', 'Raro', 'Lendário'][faixa - 1] : 'não entregue'}`),
+            !faixa ? botao('Entregar set', () => rpc('entregar_set', { p_id: id }))
+              : faixa < 4 && botao(`Liberar faixa (nível ${faixa * 5})`, () => rpc('liberar_faixa', { p_id: id }), { disabled: p.nivel < faixa * 5 })),
+          faixa > 0 && h('div', { className: 'linha' }, h('span', {}, '2ª arma ou acessório, na faixa atual'),
+            botao('Sortear item', async () => {
+              const { data, error } = await db.rpc('sortear_item', { p_id: id });
+              if (error) throw new Error(error.message);
+              alert(`Caiu: ${data}`); atualizar();
+            }, { disabled: p.nivel < 2 })),
           h('div', { className: 'linha' }, h('span', {}, `Esquiva do mestre (80% + Intervir): ${esquiva.length ? 'ativa' : 'desligada'}`),
             botao(esquiva.length ? 'Desligar' : 'Ativar', () => rpc('definir_esquiva', { p_personagem: id, p_ativa: !esquiva.length })))];
       });
