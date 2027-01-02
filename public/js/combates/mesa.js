@@ -5,6 +5,7 @@ export function painelMesa(palco, elementoDe) {
   const camada = h('div', { className: 'mesa-camada' });
   palco.append(camada);
   let combateId = null, visto = 0, fila = Promise.resolve();
+  let pousou = Promise.resolve(); // resolve quando o último dado para: o golpe espera por isso
 
   const limitar = (v, a, b) => Math.min(b, Math.max(a, v));
   function colocar(el, p) {
@@ -17,7 +18,7 @@ export function painelMesa(palco, elementoDe) {
   }
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-  async function animar(rolagens, resultado) {
+  async function animar(rolagens, resultado, parou) {
     const parado = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const usados = [];
     for (const r of rolagens) {
@@ -27,14 +28,17 @@ export function painelMesa(palco, elementoDe) {
       if (!parado) {
         face.classList.add('girando');
         const giro = setInterval(() => { face.textContent = 1 + Math.floor(Math.random() * 10); }, 70);
-        await esperar(800);
+        await esperar(950);
         clearInterval(giro); face.classList.remove('girando');
       }
       face.textContent = r.valor;
+      face.classList.add('parou');
       if (r.valor === '10') face.classList.add('critico');
       if (r.valor === '1') face.classList.add('falha');
       balao.append(h('small', {}, r.total));
+      if (!parado) await esperar(350);
     }
+    parou();
     if (resultado) {
       const aviso = h('div', { className: 'mesa-resultado' }, resultado.texto);
       camada.append(aviso); usados.push(aviso);
@@ -58,7 +62,7 @@ export function painelMesa(palco, elementoDe) {
       const p = m && participantes.find((x) => x.nome === m[1]);
       if (p) rolagens.push({ p, valor: m[3], total: `${m[2].split(' contra ')[0]}: ${m[4]}`, ataque: !m[2].startsWith('Reação') });
     }
-    if (!rolagens.length) return;
+    if (!rolagens.length) return pousou;
     rolagens.sort((a, b) => b.ataque - a.ataque);
     let resultado = null;
     for (const e of novos) {
@@ -66,7 +70,10 @@ export function painelMesa(palco, elementoDe) {
       const fim = e.texto.match(/(?:\]|ataca [^:]+): ([^\]]*(?:dano|errou|FALHA CRÍTICA).*)$/)?.[1];
       if (alvo && fim) resultado = { alvo, texto: fim.split(' (')[0] };
     }
-    fila = fila.then(() => animar(rolagens, resultado)).catch(() => {});
+    let parou;
+    pousou = new Promise((ok) => { parou = ok; });
+    fila = fila.then(() => animar(rolagens, resultado, parou)).catch(() => {}).finally(parou);
+    return pousou;
   }
   return { renderizar };
 }

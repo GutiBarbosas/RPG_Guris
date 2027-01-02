@@ -47,7 +47,8 @@ export function painelTurno(ehMestre, marcado, aoMirar) {
       if (pend && !contra) {
         const marcados = (await exec(db.from('esquiva_mestre').select('personagem_id'))).map((x) => x.personagem_id);
         const guardas = (await exec(db.from('vantagens_ficha').select('personagem_id,aprovadas'))).filter((x) => x.aprovadas.includes('guarda_costas')).map((x) => x.personagem_id);
-        heroi = participantes.find((p) => (marcados.includes(p.personagem_id) || (guardas.includes(p.personagem_id) && !combate.usos?.[`v:${p.id}:guarda_costas`])) && p.vida_atual > 0 && p.id !== pend.alvo && p.id !== pend.ator);
+        const protetores = await exec(db.rpc('protetores', { p_combate: combate.id })).catch(() => []);
+        heroi = participantes.find((p) => (protetores.includes(p.id) || marcados.includes(p.personagem_id) || (guardas.includes(p.personagem_id) && !combate.usos?.[`v:${p.id}:guarda_costas`])) && p.vida_atual > 0 && p.id !== pend.alvo && p.id !== pend.ator);
         if (heroi && !ehMestre && !(await minhaFicha(heroi))) heroi = null;
       }
       // RLS: o jogador só enxerga a própria ficha, então isto responde "é a minha vez?".
@@ -58,7 +59,7 @@ export function painelTurno(ehMestre, marcado, aoMirar) {
       if (meu && ficha?.sistema === 'd10') {
         [habs, itens] = await Promise.all([
           exec(db.rpc('habilidades_de', { p_id: ficha.id })),
-          exec(db.from('itens').select('id,nome,quantidade,equipado,equipamento_id,equipamentos(espaco)').eq('personagem_id', ficha.id).gt('quantidade', 0)),
+          exec(db.from('itens').select('id,nome,quantidade,equipado,equipamento_id,equipamentos(espaco,dano,bonus,sorteio)').eq('personagem_id', ficha.id).gt('quantidade', 0)),
         ]);
       }
       if (meu && ehMestre && ator.monstro_id) {
@@ -66,10 +67,11 @@ export function painelTurno(ehMestre, marcado, aoMirar) {
       }
       const usaveis = habs.filter((x) => !['passivo', 'narrativo'].includes(x.efeito.tipo));
       const consumiveis = itens.filter((i) => i.equipamentos?.espaco === 'consumivel');
-      const armas = itens.filter((i) => i.equipado && i.equipamentos?.espaco === 'arma');
+      const forca = (i) => i.equipamentos.dano + (i.equipamentos.bonus?.dano ?? 0) - (i.equipamentos.sorteio ? 100 : 0);
+      const armas = itens.filter((i) => i.equipado && i.equipamentos?.espaco === 'arma').sort((a, b) => forca(b) - forca(a));
       temTrunfos = poderes.el.childElementCount > 0;
       const nova = JSON.stringify([combate.id, heroi?.id, armas, combate.vez, combate.rodada, combate.agiu, pend, meu, reajo, temTrunfos,
-        golpes, usaveis.map((x) => x.id), consumiveis, participantes.map((p) => [p.id, p.nome, p.vida_atual > 0])]);
+        golpes, ator?.capitao, combate.usos?.ordem_capitao, usaveis.map((x) => x.id), consumiveis, participantes.map((p) => [p.id, p.nome, p.vida_atual > 0])]);
       if (nova === assinatura) { mira?.(); return; }
       assinatura = nova;
       fechar();
@@ -126,6 +128,9 @@ export function painelTurno(ehMestre, marcado, aoMirar) {
           if (golpes.length) opcoes.push(abre('Golpes', sub, listar(golpes.map((g) => botao(GOLPES[g] ?? g, () => monstro(g))), '')));
         } else {
           opcoes.push(botao('Atacar', () => agir('atacar')));
+          if (ator.capitao && ator.vida_atual > 0 && !combate.usos?.ordem_capitao) {
+            opcoes.push(botao('Ordem do Capitão', async () => { fechar(); await rpc('ordem_capitao', { p_combate: combate.id }); }));
+          }
           if (armas.length > 1) {
             const troca = h('button', { type: 'button', onclick: () => {
               const i = (armas.findIndex((a) => a.id === arma) + 1) % armas.length;

@@ -65,7 +65,8 @@ export async function preparar(arquivo) {
 
 // Corta a sobra transparente e leva todos os desenhos para a mesma grade de pixel,
 // com contorno escuro: prontos e importados ficam no mesmo estilo e tamanho.
-const ALTURA_PIXEL = 104;
+const ALTURA_PIXEL = 480; // resolução alta: sem serrilhado ao ampliar
+const TRACO = 3; // espessura do contorno nessa resolução
 const recortes = new Map();
 function tela(w, alt) {
   const c = h('canvas', { width: w, height: alt });
@@ -84,14 +85,16 @@ function caixaDe(p, w, alt) {
 // Desenhos pequenos vindos de folha de recortes têm borda branca e um piso claro: apaga os dois.
 function limpar(g, w, alt) {
   const d = g.getImageData(0, 0, w, alt), p = d.data;
+  for (let passada = 0; passada < 3; passada++) {
   const original = p.slice();
   const vazio = (x, y) => x < 0 || y < 0 || x >= w || y >= alt || original[(y * w + x) * 4 + 3] <= 40;
   for (let y = 0; y < alt; y++) for (let x = 0; x < w; x++) {
     const o = (y * w + x) * 4;
     const max = Math.max(p[o], p[o + 1], p[o + 2]), min = Math.min(p[o], p[o + 1], p[o + 2]);
-    const piso = y > alt * 0.9 && max > 105 && max - min < 48;
-    const borda = min > 185 && (vazio(x - 1, y) || vazio(x + 1, y) || vazio(x, y - 1) || vazio(x, y + 1));
+    const piso = y > alt * 0.88 && max > 105 && max - min < 48;
+    const borda = min > 165 && (vazio(x - 1, y) || vazio(x + 1, y) || vazio(x, y - 1) || vazio(x, y + 1));
     if (piso || borda) p[o + 3] = 0;
+  }
   }
   g.putImageData(d, 0, 0);
 }
@@ -113,7 +116,7 @@ export function recortar(src) {
     gm.imageSmoothingQuality = 'high';
     gm.drawImage(c, x0, y0, cw, ch, 0, 0, larg, ALTURA_PIXEL);
     const d = gm.getImageData(0, 0, larg, ALTURA_PIXEL), p = d.data;
-    for (let i = 3; i < p.length; i += 4) p[i] = p[i] > 140 ? 255 : 0;
+    for (let i = 3; i < p.length; i += 4) if (p[i] < 24) p[i] = 0; // mantém a borda suave
     gm.putImageData(d, 0, 0);
     // Contorno: a silhueta escurecida, deslocada um ponto para cada lado, por baixo do desenho.
     const [sombra, gs] = tela(larg, ALTURA_PIXEL);
@@ -121,9 +124,9 @@ export function recortar(src) {
     gs.globalCompositeOperation = 'source-in';
     gs.fillStyle = '#1c1216';
     gs.fillRect(0, 0, larg, ALTURA_PIXEL);
-    const [s, fim] = tela(larg + 2, ALTURA_PIXEL + 2);
-    for (const dx of [0, 1, 2]) for (const dy of [0, 1, 2]) if (dx !== 1 || dy !== 1) fim.drawImage(sombra, dx, dy);
-    fim.drawImage(m, 1, 1);
+    const [s, fim] = tela(larg + 2 * TRACO, ALTURA_PIXEL + 2 * TRACO);
+    for (const dx of [0, TRACO, 2 * TRACO]) for (const dy of [0, TRACO, 2 * TRACO]) if (dx !== TRACO || dy !== TRACO) fim.drawImage(sombra, dx, dy);
+    fim.drawImage(m, TRACO, TRACO);
     return s.toDataURL('image/png');
   })().catch(() => { recortes.delete(src); return src; }));
   return recortes.get(src);

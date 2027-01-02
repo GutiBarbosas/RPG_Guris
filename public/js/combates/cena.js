@@ -2,6 +2,7 @@
 import { db, exec } from '../core/supabase.js';
 import { h, botao } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
+import { animador } from './animar.js';
 import { painelMesa } from './mesa.js';
 import { painelTurno } from './acoes.js';
 import { classeEvento } from './log.js';
@@ -188,6 +189,7 @@ export function painelCena(perfil) {
     palco.querySelector(`.menu button[data-k="${e.key}"]`)?.click();
   });
 
+  let animar;
   function lutador(p) {
     let l = lutadores.get(p.id);
     if (l) return l;
@@ -213,7 +215,7 @@ export function painelCena(perfil) {
   const pct = (atual, max) => Math.max(0, Math.min(100, atual / max * 100)) + '%';
   function barraDe(rotulo, atual, max, classe) {
     const i = h('i'); i.style.width = pct(atual, max);
-    return h('div', { className: 'linha-barra' }, h('span', {}, rotulo), h('span', { className: 'vida ' + classe }, i), h('span', {}, String(atual)));
+    return h('div', { className: 'linha-barra' }, h('span', {}, rotulo), h('span', { className: 'vida ' + classe }, i), h('span', {}, `${atual}/${max}`));
   }
 
   function desenhar() {
@@ -241,7 +243,7 @@ export function painelCena(perfil) {
         const c = carta(p);
         c.el.classList.toggle('vez', p.id === combate.vez);
         c.el.classList.toggle('caido', p.vida_atual <= 0);
-        c.nome.textContent = p.nome;
+        c.nome.textContent = (p.capitao ? '★ ' : '') + p.nome;
         c.barras.replaceChildren(barraDe('PV', p.vida_atual, p.vida_max, ''),
           ...(p.vigor_max ? [barraDe('Vg', p.vigor_atual, p.vigor_max, 'vigor-barra')] : []));
         pintarSprite(c.img, spriteDe(p.nome, lado), lado);
@@ -282,6 +284,8 @@ export function painelCena(perfil) {
       return;
     }
     desenhar();
+    // Primeiro o dado; o golpe toca quando ele para.
+    (animar ??= animador(palco, lutadores))(atual, mesa.renderizar(atual, gente, eventos));
     desenharOrdem();
     iniciativa.textContent = atual.rodada ? 'Nova iniciativa' : 'Rolar iniciativa (D10)';
     iniciativa.classList.toggle('primeira', !atual.rodada);
@@ -298,7 +302,6 @@ export function painelCena(perfil) {
     ultimo.textContent = eventos[0]?.texto ?? 'A batalha vai começar';
     hist.replaceChildren(...eventos.slice(0, 40).map((e) => h('li', { className: classeEvento(e.texto) }, e.texto)));
     await turno.renderizar(atual, gente);
-    mesa.renderizar(atual, gente, eventos);
   }
 
   async function renderizar() {
