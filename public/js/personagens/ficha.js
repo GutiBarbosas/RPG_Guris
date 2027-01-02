@@ -13,6 +13,7 @@ import { sistema, carregarCatalogo } from './sistema.js';
 import { explicarCampos } from './explicar.js';
 import { cartazProcurado, trilhaNiveis, controlesMestre } from './cartaz.js';
 import { vantagens } from './vantagens.js';
+import { talentos } from './talentos.js';
 import { painelRecados } from './recados.js';
 import { chaveCompartilhar, painelGrupo } from './grupo.js';
 import { painelCatalogo } from '../catalogo/catalogo.js';
@@ -77,6 +78,7 @@ function ficha(id, ehMestre) {
   const recados = painelRecados(id, ehMestre);
   const mods = {};
   const vant = vantagens(id, ehMestre);
+  const tal = talentos(id, ehMestre);
   const el = h('div');
   const cartaz = cartazProcurado(imagem.el);
   const trilha = trilhaNiveis();
@@ -88,7 +90,7 @@ function ficha(id, ehMestre) {
       personagem.bonus_mestre = bonus;
       if (!dados) {
         const secoes = criarSecoes(personagem);
-        layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, vantagens: vant.el, sis, ehMestre,
+        layout = montarLayout({ secoes, campos, extras: extras.el, inventario: inv.el, vantagens: vant.el, talentos: tal.el, sis, ehMestre,
           cartaz: cartaz.el, trilha: trilha.el, mestreFicha: mestreFicha?.el });
         for (const [coluna] of GRUPOS[1][1]) { mods[coluna] = h('strong', { className: 'mod' }); campos[coluna].el.append(mods[coluna]); }
         el.append(layout.el, recados.el);
@@ -106,11 +108,15 @@ function ficha(id, ehMestre) {
       enviar.hidden = !pode('imagem');
       extras.renderizar(defs, valores);
       inv.renderizar(itens, pode('inventario'), catalogo.equipamentos, personagem);
+      await tal.renderizar(personagem);
       explicarCampos(campos, personagem, catalogo, itens);
       cartaz.atualizar(personagem, recompensas);
       trilha.atualizar(personagem, catalogo);
       mestreFicha?.atualizar(personagem, bonus);
-      await sis.renderizar(personagem, catalogo, itens);
+      const faltas = await sis.renderizar(personagem, catalogo, itens);
+      layout.atualizar(personagem);
+      const pt = tal.livres();
+      layout.faltas(id, [...(pt ? [{ texto: `Gastar talento (${pt} pt)`, acao: tal.abrir }] : []), ...faltas]);
       await vant.renderizar(personagem);
       await recados.renderizar();
     },

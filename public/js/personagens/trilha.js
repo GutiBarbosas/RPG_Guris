@@ -5,7 +5,8 @@ import { textoPremio } from './explicar.js';
 
 const nivelHaki = (min, d) => (d <= 3 ? min + 2 * (d - 1) : d === 4 ? min + 10 : min + 14);
 
-export function trilha(p, cat) {
+/** O que cada nível (1 a 20) libera para este personagem. */
+export function liberacoes(p, cat) {
   const linhas = Array.from({ length: 20 }, () => []);
   const por = (n, texto) => linhas[n - 1]?.push(texto);
   const fruta = cat.frutas.find((f) => f.id === p.fruta_id);
@@ -20,6 +21,7 @@ export function trilha(p, cat) {
   }
   for (let n = 2; n <= 20; n++) {
     por(n, '+1 ponto de técnica');
+    por(n, '+1 ponto de talento');
     const premio = textoPremio(cat, n);
     if (premio) por(n, premio);
   }
@@ -39,6 +41,11 @@ export function trilha(p, cat) {
   por(8, '+2 pontos de atributo');
   por(9, 'Expertise em uma perícia');
   por(9, 'Arma Saijo O Wazamono (+3 dano, +1 acerto, poder único)');
+  return linhas;
+}
+
+export function trilha(p, cat) {
+  const linhas = liberacoes(p, cat);
   return h('details', { className: 'cartao' }, h('summary', {}, 'Grade de níveis'),
     linhas.map((l, i) => h('div', {},
       h('h3', {}, `Nível ${i + 1} · ${XP_NIVEL[i]} XP${p.nivel === i + 1 ? ' ← você está aqui' : p.nivel > i ? ' ✔' : ' 🔒'}`),

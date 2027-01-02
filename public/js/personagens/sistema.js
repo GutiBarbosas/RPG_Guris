@@ -8,11 +8,12 @@ import { textoPericia, derivados, conta, sinal } from './explicar.js';
 import { criacao } from './criacao.js';
 import { painelDado } from './dado.js';
 import { trilha } from './trilha.js';
+import { avisarSubida } from './subida.js';
 import { destaques } from './destaque.js';
 import { ATRIBUTOS, XP_NIVEL, modificador } from '../regras/regras.js';
 
 export const NOME_ATRIBUTO = Object.fromEntries(ATRIBUTOS);
-const ORIGEM = { classe: 'Classe', especializacao: 'Especialização', raca: 'Raça', tecnica: 'Técnicas especiais', fruta: 'Akuma no Mi', haki: 'Haki' };
+const ORIGEM = { classe: 'Classe', especializacao: 'Especialização', raca: 'Raça', tecnica: 'Técnicas especiais', fruta: 'Akuma no Mi', haki: 'Haki', talento: 'Talentos' };
 const rpc = async (nome, args) => { const r = await exec(db.rpc(nome, args)); atualizar(); return r; };
 export const selecao = (rotulo, pares, valor) => {
   const s = h('select', { 'aria-label': rotulo }, pares.map(([v, t]) => h('option', { value: v }, t)));
@@ -65,17 +66,19 @@ export function sistema(id, ehMestre) {
       aviso.textContent = !ehMestre && !virgem && p.sistema === 'livre' ? 'Ficha em modo livre. Peça ao mestre para montá-la no sistema D10.' : '';
       aviso.hidden = !aviso.textContent;
       if (!montar.el.hidden) montar.atualizar({ p, cat, itens, confirmar: (escolhas) => rpc('montar_personagem', { p_id: id, ...escolhas }) });
-      const [profs, habs, hakis, pend, trans, tecs, esquiva] = await Promise.all([
+      const [profs, habs, hakis, pend, trans, tecs, usos, esquiva] = await Promise.all([
         exec(db.from('proficiencias').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('habilidades_de', { p_id: id })) : [],
         exec(db.from('haki_personagem').select('*').eq('personagem_id', id)),
         d10 ? exec(db.rpc('pendencias', { p_id: id })) : null,
         exec(db.from('transacoes').select('*').eq('personagem_id', id).order('id', { ascending: false }).limit(10)),
         exec(db.from('tecnicas_nivel').select('*').eq('personagem_id', id)),
+        exec(db.from('usos_habilidade').select('*').eq('personagem_id', id)).catch(() => []),
         exec(db.from('esquiva_mestre').select('personagem_id').eq('personagem_id', id)),
       ]);
       const grau = new Map(profs.map((x) => [x.pericia_id, x.grau]));
       await destaque.atualizar(p, cat, itens, hakis, habs);
+      if (d10) await avisarSubida(p, cat, pend, progresso.el);
 
       recursos.desenhar([d10, p.vigor_atual, p.vigor_max, p.iniciativa_bonus], () => d10 && [
         h('div', { className: 'numeros' },
@@ -98,20 +101,29 @@ export function sistema(id, ehMestre) {
           cat.pericias.filter((s) => s.grupo === grupo).map((s) => {
             const g = grau.get(s.id) || 0;
             const linha = h('div', { className: 'com-dica' }, botao(`${s.nome} ${sinal(modificador(p[s.atributo]) + g)}${g === 4 ? ' ★★' : g === 2 ? ' ★' : ''}`,
-              () => dado.rolar(s.id, s.nome), { className: 'pericia' }));
+              () => dado.rolar(s.id, s.nome), { className: g ? 'pericia treinada' : 'pericia' }));
             balao(linha, s.nome, textoPericia(s, p, g));
             return linha;
           }))).concat(h('h3', {}, 'Testes de atributo'), ...ATRIBUTOS.map(([k, n]) =>
           botao(`${n} ${sinal(modificador(p[k]))}`, () => dado.rolar(k, n), { className: 'pericia' })))
         : h('p', { className: 'suave' }, 'Disponível depois de montar o personagem.')));
 
-      habilidades.desenhar([habs, p.fruta_id, cat.frutas, tecs, p.nivel], () => {
-        const pontos = p.nivel - 1 - tecs.reduce((s, t) => s + (t.nivel === 2 ? 1 : 3), 0);
+      habilidades.desenhar([habs, p.fruta_id, cat.frutas, tecs, usos, p.nivel], () => {
+        const pontos = p.nivel - 1 - tecs.reduce((s, t) => s + (t.pago ?? (t.nivel === 2 ? 1 : 3)), 0);
         const melhorar = (x) => {
           if (!d10 || ['passivo', 'narrativo'].includes(x.efeito.tipo)) return null;
           const n = (tecs.find((t) => t.habilidade_id === x.id)?.nivel ?? 1) + 1;
           if (n > 3 || p.nivel < (n === 2 ? 4 : 7) || pontos < n - 1) return null;
           return botao(`Melhorar para ${n === 2 ? 'II' : 'III'} (${n - 1} pt)`, () => rpc('melhorar_habilidade', { p_id: id, p_hab: x.id }));
+        };
+        // Evolução pelo uso: II com 8 usos (nível 4), III com 20 (nível 7).
+        const evolucao = (x) => {
+          if (!d10 || ['passivo', 'narrativo'].includes(x.efeito.tipo)) return null;
+          const n = (tecs.find((t) => t.habilidade_id === x.id)?.nivel ?? 1) + 1;
+          if (n > 3) return h('div', { className: 'suave' }, 'Evolução completa (III).');
+          const meta = n === 2 ? 8 : 20, minimo = n === 2 ? 4 : 7;
+          const feitos = usos.find((u) => u.habilidade_id === x.id)?.usos ?? 0;
+          return h('div', { className: 'suave' }, `Evolução pelo uso: ${Math.min(feitos, meta)}/${meta} para ${n === 2 ? 'II' : 'III'}${p.nivel < minimo ? ` (exige nível ${minimo})` : ''}`);
         };
         const fruta = cat.frutas.find((f) => f.id === p.fruta_id);
         return [h('p', {}, `Pontos de técnica: ${pontos}`), ...Object.entries(ORIGEM).map(([origem, titulo]) => {
@@ -122,7 +134,7 @@ export function sistema(id, ehMestre) {
             l.map((x) => h('div', { className: 'cartao' }, h('strong', {}, x.nome),
               h('span', { className: 'suave' }, ` nível ${x.nivel}${x.vigor ? ` · ${x.vigor} de Vigor` : ''}${x.efeito.tipo === 'passivo' ? ' · passiva' : ''}`),
               h('div', {}, x.descricao),
-              h('div', { className: 'suave' }, `Vem de: ${titulo}, ${origem === 'haki' ? 'domínio' : 'nível'} ${x.nivel}`), melhorar(x))));
+              h('div', { className: 'suave' }, `Vem de: ${titulo}, ${origem === 'haki' ? 'domínio' : 'nível'} ${x.nivel}`), evolucao(x), melhorar(x))));
         })];
       });
 
@@ -177,7 +189,13 @@ export function sistema(id, ehMestre) {
           h('div', { className: 'linha' }, fruta, botao('Definir fruta', async () => {
             const troca = p.fruta_id && fruta.value && fruta.value !== p.fruta_id;
             if (troca && !confirm('O personagem já tem uma fruta. Substituir por regra especial do mestre?')) return;
-            await rpc('definir_fruta', { p_id: id, p_fruta: fruta.value || null, p_substituir: Boolean(troca) });
+            const dados = { p_id: id, p_fruta: fruta.value || null, p_substituir: Boolean(troca) };
+            const repetida = await exec(db.from('personagens').select('nome').eq('fruta_id', fruta.value).neq('id', id).limit(1));
+            if (repetida.length && fruta.value !== p.fruta_id) {
+              if (!confirm(`${repetida[0].nome} já tem essa fruta. Dar a mesma fruta a este personagem também?`)) return;
+              dados.p_repetir = true;
+            }
+            await rpc('definir_fruta', dados);
           })),
           h('div', { className: 'linha' }, haki, nivelHaki, h('label', { className: 'marcar' }, forcar, 'Ignorar requisito de nível'),
             botao('Definir Haki', () => rpc('definir_haki', { p_id: id, p_haki: haki.value, p_nivel: Number(nivelHaki.value), p_forcar: forcar.checked }))),
@@ -192,6 +210,13 @@ export function sistema(id, ehMestre) {
           h('div', { className: 'linha' }, h('span', {}, `Esquiva do mestre (80% + Intervir): ${esquiva.length ? 'ativa' : 'desligada'}`),
             botao(esquiva.length ? 'Desligar' : 'Ativar', () => rpc('definir_esquiva', { p_personagem: id, p_ativa: !esquiva.length })))];
       });
+      if (!d10) return [];
+      const livres = p.nivel - 1 - tecs.reduce((s2, t) => s2 + (t.pago ?? (t.nivel === 2 ? 1 : 3)), 0);
+      const NOMES = { pericia: 'Nova perícia treinada', atributo: '+1 em atributo', especializacao: 'Especialização de classe', expertise: 'Tornar-se especialista' };
+      const melhoravel = p.nivel >= 4 && habs.some((x) => !['passivo', 'narrativo'].includes(x.efeito.tipo)
+        && (() => { const n = (tecs.find((t) => t.habilidade_id === x.id)?.nivel ?? 1) + 1; return n <= 3 && livres >= n - 1 && p.nivel >= (n === 2 ? 4 : 7); })());
+      return [...Object.entries(NOMES).filter(([k2]) => pend[k2] > 0).map(([k2, n]) => ({ texto: `${n} (${pend[k2]})`, aba: 'Evolução' })),
+        ...(melhoravel ? [{ texto: `Melhorar golpe (${livres} pt)`, aba: 'Golpes' }] : [])];
     },
   };
 }

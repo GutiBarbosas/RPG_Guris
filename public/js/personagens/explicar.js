@@ -47,7 +47,8 @@ export function fontes(chave, p, cat, itens = []) {
     if (v !== undefined && (!melhor || v > melhor[1])) melhor = [e.nome, v];
   }
   const premio = (cat.premios_nivel ?? []).reduce((s, x) => s + (x.id <= p.nivel ? x[chave] ?? 0 : 0), 0);
-  return [...partes, ...(premio ? [['dos prêmios de nível', premio]] : []), ...(melhor && melhor[1] > 0 ? [melhor] : []), ...(pior ? [pior] : []), ...doMestre(chave, p)];
+  const tal = (p.talentos ?? []).filter((t) => t.efeito[chave]).map((t) => [`talento ${t.nome}`, t.efeito[chave] * t.pontos]);
+  return [...partes, ...tal, ...(premio ? [['dos prêmios de nível', premio]] : []), ...(melhor && melhor[1] > 0 ? [melhor] : []), ...(pior ? [pior] : []), ...doMestre(chave, p)];
 }
 
 /** Bônus que o mestre lançou, cada um com o seu motivo. */
