@@ -308,43 +308,101 @@ body:has(.batalha:not([hidden]))::before { content: ""; position: fixed; inset: 
 .mesa-resultado { left: 50%; bottom: 3%; font: 700 clamp(14px, 4cqw, 34px) Pixel, system-ui, sans-serif; color: #ffd978; text-shadow: 2px 2px #000, -2px -2px #000; z-index: 2; }
 .janela-ff { background: linear-gradient(#23308a, #0b1045); border: 3px solid #e2b85a; border-radius: 8px; box-shadow: 0 0 0 2px #000; color: #fff; text-shadow: 1px 1px #000; }
 
-/* Tela única da batalha: tudo dentro de um quadro 16:9, medido pela largura dele. */
+/* Tela única da batalha: quadro 16:9, medido pela largura dele. */
 .arena-caixa { margin-bottom: 12px; }
-.arena-caixa:fullscreen { display: flex; flex-direction: column; justify-content: center; align-items: center; background: #000; }
+.arena-caixa.janela-cheia, .arena-caixa:fullscreen { position: fixed; inset: 0; z-index: 50; margin: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; background: #000; }
+body:has(.arena-caixa.janela-cheia) { overflow: hidden; }
+/* A aba escondida não pode deixar a batalha por cima das outras. */
+[hidden] .arena-caixa.janela-cheia { display: none; }
 .arena { position: relative; width: min(100%, calc((100vh - 70px) * 16 / 9)); min-width: min(100%, 640px); margin: 0 auto; aspect-ratio: 16 / 9;
   background: center / 100% 100%; overflow: hidden; border-radius: 8px; container-type: inline-size; user-select: none; }
-.arena > * { font: clamp(9px, 1.55cqw, 26px)/1.3 Pixel, system-ui, sans-serif; }
-.arena > .mesa-camada { position: absolute; }
-.arena button { font: inherit; color: inherit; }
-/* Todo lutador tem a mesma altura; o sprite é recortado antes (sprites.js). */
-.arena .lutador { position: absolute; translate: -50% -100%; height: 29%; padding: 0; border: 0; background: none; display: flex; justify-content: center; }
-.lutador img { height: 100%; width: auto; max-width: 17cqw; object-fit: contain; object-position: bottom; filter: drop-shadow(0 .4cqw .2cqw #0008); pointer-events: none; }
-.lutador .etiqueta { position: absolute; bottom: 100%; left: 50%; translate: -50% 0; white-space: nowrap; background: #0b1045dd; border-radius: 4px; padding: 0 .4em; font-size: .82em; color: #fff; text-align: center; }
-.lutador .etiqueta small { display: block; color: #ffd978; max-width: 12cqw; overflow: hidden; text-overflow: ellipsis; }
-.arena .vida, .da-vez-ficha .vida { display: block; height: .45cqw; background: #000; }
+.janela-cheia .arena, .arena-caixa:fullscreen .arena { width: min(100vw, calc(100vh * 16 / 9)); min-width: 0; border-radius: 0; flex: none; }
+.janela-cheia .estado { position: absolute; bottom: 0; }
+.voltar-arena { display: block; margin: 8px auto 0; }
+.arena > * { font: clamp(9px, 1.4cqw, 24px)/1.3 Pixel, system-ui, sans-serif; }
+.arena > .mesa-camada { position: absolute; z-index: 12; }
+.arena button { color: inherit; cursor: pointer; }
+.arena * button { font: inherit; }
+.arena button:disabled { cursor: default; }
+
+/* Lutadores: mesma altura, em diagonal. */
+.arena .lutador { position: absolute; translate: -50% -100%; height: 22%; min-width: 6cqw; padding: 0; border: 0; background: none; display: flex; justify-content: center; }
+.lutador::before { content: ""; position: absolute; bottom: -.5cqw; left: 50%; translate: -50% 0; width: 6cqw; height: 1.3cqw; border-radius: 50%; background: #0005; }
+.lutador.vez::before { background: #ffd978aa; box-shadow: 0 0 0 .2cqw #ffd978; }
+.lutador img { position: relative; height: 100%; width: auto; image-rendering: pixelated; pointer-events: none; }
+.lutador .etiqueta { position: absolute; bottom: 100%; left: 50%; translate: -50% 0; display: grid; justify-items: center; white-space: nowrap; font-size: .9em; color: #fff; text-shadow: 1px 1px #000, -1px -1px #000; pointer-events: none; }
+.lutador .etiqueta > span:first-child { display: none; }
+.lutador:is(:hover, .marcado, .alvo) .etiqueta > span:first-child { display: block; }
+.lutador .etiqueta small { color: #ffd978; max-width: 11cqw; overflow: hidden; text-overflow: ellipsis; font-size: .85em; }
+.lutador .etiqueta .vida { width: 5cqw; height: .6cqw; border: 1px solid #000; }
+.lutador.jogador .etiqueta .vida { display: none; }
+.lutador.inimigo .etiqueta .vida i { background: #e5534b; }
+.lutador.marcado .etiqueta > span:first-child { color: #ffd978; }
+.lutador.alvo .etiqueta::before { content: "▼"; color: #ff5a5a; font-size: 1.4em; line-height: 1; order: 9; }
+.lutador.vez img { filter: drop-shadow(0 0 .5cqw #ffd978); }
+.lutador.caido img { filter: grayscale(1) opacity(.45); }
+
+.arena .vida { display: block; height: .5cqw; background: #000; }
 .vida i { display: block; height: 100%; background: #3fce5a; transition: width .4s; }
 .vida.vigor-barra i { background: #3aa7ff; }
-.lutador.vez img { filter: drop-shadow(0 0 .7cqw #ffd978) drop-shadow(0 0 .3cqw #ffd978); }
-.lutador.marcado .etiqueta { outline: .2cqw solid #ff5a5a; }
-.lutador.caido img { filter: grayscale(1) opacity(.45); }
-.arena .da-vez-ficha { position: absolute; left: 1%; top: 1.5%; width: 22%; padding: .4em .8em; z-index: 3; }
-.da-vez-ficha strong { display: block; color: #ffd978; }
-.arena .ultimo { position: absolute; left: 27%; right: 20%; top: 1.5%; z-index: 3; padding: .35em .8em; text-align: center; overflow-wrap: anywhere; }
-.arena .rodada { position: absolute; right: 1%; top: 1.5%; z-index: 3; min-width: 15%; padding: .4em .8em; text-align: center; }
-.arena .hist { position: absolute; right: 1%; top: 13%; width: 40%; max-height: 62%; overflow: auto; margin: 0; padding: .4em .8em; list-style: none; z-index: 7; font-size: clamp(9px, 1.25cqw, 20px); }
+.linha-barra { display: grid; grid-template-columns: 2em 1fr 2.6em; align-items: center; gap: .4em; text-align: right; }
+.linha-barra > span:first-child { text-align: left; }
+.rosto { display: block; overflow: hidden; text-align: center; }
+.rosto img { height: 230%; width: auto; image-rendering: pixelated; }
+
+.arena .da-vez-ficha { position: absolute; left: 1%; top: 1.5%; width: 25%; padding: .4em .6em; z-index: 13; display: flex; gap: .6em; align-items: center; }
+.da-vez-ficha .rosto { width: 6.5cqw; height: 6.5cqw; flex: none; background: #0007; border-radius: 4px; }
+.da-vez-ficha > div { flex: 1; min-width: 0; }
+.da-vez-ficha strong { display: block; color: #ffd978; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.da-vez-ficha small { display: block; color: #ffb37a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena .ordem { position: absolute; left: 28%; right: 18%; top: 1.5%; z-index: 13; display: flex; gap: .4cqw; justify-content: center; padding: .4cqw; }
+.ordem button { flex: 0 1 4cqw; min-width: 0; height: 4cqw; padding: 0; overflow: hidden; border: .2cqw solid #3aa7ff; border-radius: 4px; background: #0008; }
+.ordem button.inimigo { border-color: #e5534b; }
+.ordem button.vez { border-color: #ffd978; box-shadow: 0 0 .6cqw #ffd978; }
+.ordem img { height: 190%; width: auto; image-rendering: pixelated; vertical-align: top; }
+.arena .ultimo { position: absolute; left: 28%; right: 18%; top: 10.5%; z-index: 13; padding: .2em .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arena .rodada { position: absolute; right: 1%; top: 1.5%; z-index: 13; width: 15%; padding: .4em .5em; text-align: center; overflow: hidden; }
+.arena .abrir-opcoes { position: absolute; right: 1%; top: 10.5%; z-index: 14; padding: .2em .8em; }
+.arena .opcoes { position: absolute; right: 1%; top: 16%; width: 24%; z-index: 16; padding: .3em; }
+.opcoes button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: .2em .6em; }
+.arena .iniciativa { position: absolute; right: 1%; bottom: 2%; z-index: 14; padding: .3em .8em; }
+.arena .iniciativa.primeira { right: auto; left: 50%; bottom: 42%; translate: -50% 0; font-size: clamp(12px, 2.2cqw, 36px); }
+.arena .hist { position: absolute; left: 28%; right: 18%; top: 16%; max-height: 55%; overflow: auto; margin: 0; padding: .4em .8em; list-style: none; z-index: 15; font-size: clamp(9px, 1.2cqw, 20px); }
 .hist li { border-bottom: 1px solid #fff3; padding: .15em 0; }
-.arena .menu { position: absolute; left: 1%; bottom: 1.5%; width: 20%; padding: .3em; z-index: 4; }
-.arena .sub { position: absolute; left: 22%; bottom: 1.5%; width: 34%; max-height: 60%; overflow: auto; padding: .3em; z-index: 5; }
-.arena .menu button, .arena .sub button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: .12em .6em; }
+
+/* Cartas do grupo */
+.arena .grupo-cartas { position: absolute; left: 22.5%; right: 2%; bottom: 1.5%; display: flex; gap: .7cqw; justify-content: center; z-index: 11; pointer-events: none; }
+.grupo-cartas .carta { flex: 0 1 11.6cqw; min-width: 0; padding: .3em .5em; pointer-events: auto; text-align: center; }
+.carta .rosto { height: 5.2cqw; }
+.carta strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.carta .linha-barra { font-size: .85em; }
+.carta.vez { border-color: #fff; box-shadow: 0 0 1cqw .3cqw #ffd978; }
+.carta.marcado { outline: .25cqw solid #ff5a5a; }
+.carta.caido .rosto { filter: grayscale(1) opacity(.45); }
+
+/* Menu da vez */
+.arena .menu { position: absolute; left: 1%; bottom: 1.5%; width: 21%; padding: .3em; z-index: 14; }
+.arena .sub { position: absolute; left: 23%; bottom: 1.5%; width: 34%; max-height: 60%; overflow: auto; padding: .3em; z-index: 15; }
+.arena .menu button, .arena .sub button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: .1em .6em; }
+.arena .menu button[data-k]::after { content: attr(data-k) / ""; float: right; font-size: .75em; opacity: .6; }
+.arena .menu button.arma { font-size: .85em; color: #ffd978; }
 .arena .menu button:hover, .arena .menu button.on, .arena .sub button:hover:not(:disabled) { background: #e2b85a; color: #17100a; text-shadow: none; }
 .arena .menu button:hover::before, .arena .menu button.on::before { content: "☞ "; }
 .sub .comandos { display: block; margin: 0; } .sub strong { color: #ffd978; display: block; padding: 0 .6em; }
 .sub p, .menu small { margin: 0; padding: 0 .6em; display: block; }
-.arena .reacao { position: absolute; left: 50%; top: 42%; translate: -50% -50%; width: 46%; padding: .8em 1em; text-align: center; z-index: 8; }
-.reacao p { margin: 0 0 .5em; }
+.menu small.mira { color: #ff9a90; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Reação */
+.arena .reacao { position: absolute; left: 50%; top: 45%; translate: -50% -50%; width: 48%; padding: .8em 1em; text-align: center; z-index: 17; }
+.reacao p { margin: 0 0 .4em; }
+.reacao h4 { margin: 0 0 .5em; font-size: 1.4em; font-weight: 400; color: #ffd978; }
+.reacao .escolhas { display: flex; gap: .6em; }
 .arena .reacao button { display: block; width: 100%; margin-top: .4em; background: #0d1427; border: 2px solid #e2b85a; border-radius: 6px; }
+.reacao button strong { display: block; font-size: 1.5em; font-weight: 400; }
+.reacao button small { display: block; font-size: .85em; }
 .arena .reacao button:hover { background: #e2b85a; color: #17100a; text-shadow: none; }
-.arena .fora { position: absolute; right: 1%; bottom: 1%; color: #fff; text-shadow: 1px 1px #000; z-index: 3; }
+.arena .fora { position: absolute; right: 1%; bottom: 10%; color: #fff; text-shadow: 1px 1px #000; z-index: 13; }
+.arena .mesa-resultado { bottom: 26%; }
 .barra-arena { justify-content: center; }
 .barra-arena > button { flex: 0 0 auto; }
 
@@ -353,11 +411,11 @@ body:has(.batalha:not([hidden]))::before { content: ""; position: fixed; inset: 
 .escolha::backdrop { background: #000b; }
 .galeria-sprites { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 50vh; overflow: auto; margin-bottom: 8px; }
 .galeria-sprites button { display: flex; flex-direction: column; align-items: center; gap: 4px; background: #0d1427; color: #fff; min-width: 0; }
-.galeria-sprites img { height: 100px; max-width: 100%; object-fit: contain; }
+.galeria-sprites img { height: 100px; max-width: 100%; object-fit: contain; image-rendering: pixelated; }
 .galeria-sprites span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
 .lutar { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .mini-sprite { width: 100%; height: 108px; display: flex; justify-content: center; align-items: flex-end; }
-.mini-sprite img { height: 92px; max-width: 100%; object-fit: contain; }
+.mini-sprite img { height: 92px; max-width: 100%; object-fit: contain; image-rendering: pixelated; }
 
 /* Inventário */
 .inv-colunas{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
@@ -385,3 +443,15 @@ body:has(.batalha:not([hidden]))::before { content: ""; position: fixed; inset: 
 .folha-topo { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .folha-topo img { max-height: 150px; max-width: 150px; object-fit: contain; }
 .texto-livre { white-space: pre-wrap; }
+
+/* Tela de subida de nível */
+dialog.subida { width: min(92vw, 460px); max-height: 85dvh; overflow: auto; padding: 16px; border: 3px solid #c9a227; border-radius: 10px; background: #1b1f3a; color: #f5f0dc; box-shadow: 0 0 0 3px #1b1f3a, 0 12px 40px #000a; text-align: center; }
+dialog.subida::backdrop { background: #000b; }
+dialog.subida .subida-selo { margin: 0; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: #ffd75e; }
+dialog.subida .subida-numero { margin: 0; font-size: 4rem; font-weight: 800; line-height: 1.1; color: #ffd75e; text-shadow: 3px 3px 0 #7a1f1f; }
+dialog.subida .suave { color: #c9c4b0; }
+dialog.subida h3 { text-align: left; color: #ffd75e; border-bottom: 1px solid #c9a22766; }
+dialog.subida ul { text-align: left; margin: 0; padding-left: 20px; }
+dialog.subida .subida-falta { font-weight: 700; color: #9fe6a0; }
+dialog.subida .linha { justify-content: center; }
+dialog.subida button { background: #f5f0dc; color: #1b1f3a; }
