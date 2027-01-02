@@ -5,14 +5,14 @@ import { atualizar } from '../core/sync.js';
 import { painelMesa } from './mesa.js';
 import { painelTurno } from './acoes.js';
 import { classeEvento } from './log.js';
-import { PRONTOS, PADRAO, preparar, pintarSprite, simples, spriteDoNome } from './sprites.js';
+import { PRONTOS, PADRAO, preparar, pintarSprite, virarSprite, simples, spriteDoNome } from './sprites.js';
 
 export const FUNDOS = [['fundo', 'Porto pirata'], ['fundo-praca', 'Praça da fonte'], ['fundo-canal', 'Cidade do canal'], ['fundo-cerejeiras', 'Vila das cerejeiras']];
 export const LIMITE = { jogador: 5, inimigo: 6 };
-// Posição dos pés: x e y em % da tela. A primeira vaga é a da frente.
+// Posição dos pés: x e y em % da tela, em diagonal e de frente um para o outro.
 const VAGAS = {
-  jogador: [[41, 93], [28, 93], [38, 63], [25, 63], [12, 60], [52, 78]],
-  inimigo: [[60, 93], [73, 93], [86, 93], [62, 63], [75, 63], [88, 63], [50, 62], [95, 78]],
+  jogador: [[41.3, 71], [30.8, 61.4], [21.2, 49.1], [12, 57.9], [36.5, 45.7], [28, 74]],
+  inimigo: [[64.3, 52.3], [76.3, 60.4], [87, 72], [55.9, 63.8], [84.9, 47.8], [70, 73.8], [50, 49], [94.5, 57]],
 };
 const ladoDe = (p) => (p.tipo === 'personagem' ? 'jogador' : 'inimigo');
 const semNumero = (nome) => nome.replace(/ \d+$/, '');
@@ -73,7 +73,7 @@ export function painelCena(perfil) {
       janela.replaceChildren(h('h3', {}, 'Escolha o sprite'), busca,
         h('div', { className: 'galeria-sprites' }, opcoes.map(([src, nome]) => {
           const img = h('img', { alt: '' });
-          pintarSprite(img, src);
+          pintarSprite(img, src, lado);
           return h('button', { type: 'button', title: nome, onclick: () => fechar(src) }, img, h('span', {}, nome));
         })),
         h('label', { className: 'campo' }, h('span', {}, 'Ou importe (PNG)'), entrada),
@@ -86,20 +86,28 @@ export function painelCena(perfil) {
   // ----- tela -----
   const palco = h('div', { className: 'arena' });
   const lutadores = new Map();
+  const cartas = new Map();
   let marcado = null, combate = null, gente = [], eventos = [];
   const mesa = painelMesa(palco, (id) => lutadores.get(id)?.el);
   const rodada = h('div', { className: 'janela-ff rodada' });
   const ficha = h('div', { className: 'janela-ff da-vez-ficha' });
+  const ordem = h('div', { className: 'janela-ff ordem' });
+  const grupo = h('div', { className: 'grupo-cartas' });
   const hist = h('ul', { className: 'janela-ff hist', hidden: true });
   const ultimo = h('button', { type: 'button', className: 'janela-ff ultimo', title: 'Ver o histórico', onclick: () => { hist.hidden = !hist.hidden; } });
   const fora = h('div', { className: 'fora' });
-  const turno = painelTurno(ehMestre, () => marcado);
-  palco.append(ficha, ultimo, rodada, hist, fora, ...turno.partes);
+  const turno = painelTurno(ehMestre, () => marcado, mirar);
+
+  // Seta sobre quem vai receber o golpe.
+  function mirar(id) { lutadores.forEach((l, k) => l.el.classList.toggle('alvo', k === id)); }
 
   function marcar(id) {
     marcado = id;
     lutadores.forEach((l, k) => l.el.classList.toggle('marcado', k === id));
+    cartas.forEach((c, k) => c.el.classList.toggle('marcado', k === id));
     darVez.disabled = trocar.disabled = !id;
+    virar.disabled = ehMestre && !id;
+    turno.mirar();
   }
 
   const rpc = async (nome, args) => { await exec(db.rpc(nome, args)); atualizar(); };
@@ -116,35 +124,100 @@ export function painelCena(perfil) {
     if (!confirm('Desfazer a última jogada? Vida, vigor, itens e turno voltam ao que eram.')) return;
     await rpc('desfazer_jogada', { p_combate: combate.id });
   });
-  // Jogador: um só boneco.
-  const meuBoneco = botao('Meu personagem', async () => {
-    const dados = await escolherSprite('jogador');
-    if (!dados) return;
-    const f = (await exec(db.from('personagens').select('nome').eq('dono_id', perfil.id).limit(1)))[0];
-    await exec(tabela().delete().eq('dono_id', perfil.id));
-    await exec(tabela().insert({ nome: (f?.nome ?? perfil.nome).slice(0, 120), quem: f?.nome ?? null, lado: 'jogador', dono_id: perfil.id, dados, x: 0, y: 50, h: 30 }));
+  // O mestre vira qualquer lutador marcado; o jogador, só o próprio boneco.
+  const virar = botao(ehMestre ? '↔ Virar o marcado' : '↔ Virar meu boneco', async () => {
+    if (ehMestre) {
+      const p = gente.find((x) => x.id === marcado);
+      if (!p) return;
+      await definirSprite(p.nome, ladoDe(p), virarSprite(spriteDe(p.nome, ladoDe(p))));
+    } else {
+      await trocarMeuBoneco((nome, atual) => virarSprite(atual ?? spriteDe(nome, 'jogador')));
+    }
+    await carregar();
+    if (combate) desenhar();
     atualizar();
-  });
+  }, { disabled: ehMestre });
+
+  // Jogador: um só boneco, sempre numa linha nova (os outros só releem linhas novas).
+  async function trocarMeuBoneco(escolher) {
+    const f = (await exec(db.from('personagens').select('nome').eq('dono_id', perfil.id).limit(1)))[0];
+    const nome = f?.nome ?? perfil.nome;
+    await carregar();
+    const dados = await escolher(nome, pecas.find((p) => p.dono_id === perfil.id)?.dados);
+    if (!dados) return;
+    await exec(tabela().delete().eq('dono_id', perfil.id));
+    await exec(tabela().insert({ nome: nome.slice(0, 120), quem: f?.nome ?? null, lado: 'jogador', dono_id: perfil.id, dados, x: 0, y: 50, h: 30 }));
+    atualizar();
+  }
+  const meuBoneco = botao('Meu personagem', () => trocarMeuBoneco(() => escolherSprite('jogador')));
   const cheia = botao('Tela cheia', async () => {
     if (document.fullscreenElement) await document.exitFullscreen(); else await el.requestFullscreen();
   });
+
+  // ----- a batalha ocupa a janela inteira; dá para sair e voltar -----
+  const guardar = (v) => { try { sessionStorage.setItem('arena-solta', v); } catch { /* sem armazenamento */ } };
+  let solta = false;
+  try { solta = sessionStorage.getItem('arena-solta') === '1'; } catch { /* idem */ }
+  function encaixar() {
+    el.classList.toggle('janela-cheia', Boolean(combate) && !solta);
+    voltar.hidden = !combate || !solta;
+  }
+  const sair = botao('Ver painéis e abas', async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    solta = true; guardar('1'); opcoes.hidden = true; encaixar();
+  });
+  const voltar = botao('⛶ Voltar à tela de batalha', () => { solta = false; guardar('0'); encaixar(); }, { className: 'voltar-arena', hidden: true });
+
   const doMestre = [iniciativa, darVez, trocar, desfazer];
-  const barra = h('div', { className: 'linha barra-arena' }, ehMestre ? doMestre : meuBoneco, cheia);
-  const el = h('div', { className: 'arena-caixa' }, palco, barra, janela, situacao);
+  const opcoes = h('div', { className: 'janela-ff opcoes', hidden: true },
+    ehMestre ? [darVez, virar, trocar, desfazer] : [meuBoneco, virar], cheia, sair);
+  const abrirOpcoes = h('button', { type: 'button', className: 'janela-ff abrir-opcoes', onclick: () => { opcoes.hidden = !opcoes.hidden; } },
+    ehMestre ? '⚙ Mestre' : '⚙ Opções');
+  iniciativa.classList.add('janela-ff', 'iniciativa');
+  iniciativa.hidden = !ehMestre;
+  palco.append(ficha, ordem, ultimo, rodada, abrirOpcoes, opcoes, hist, fora, grupo, ...(ehMestre ? [iniciativa] : []), ...turno.partes);
+  const el = h('div', { className: 'arena-caixa' }, palco, ehMestre ? null : h('div', { className: 'linha barra-arena' }), voltar, janela, situacao);
+  // Antes do combate o jogador já pode escolher o boneco.
+  const barra = el.querySelector('.barra-arena');
+
+  // Atalhos: 1 a 5 acionam o menu da vez.
+  document.addEventListener('keydown', (e) => {
+    if (!combate || !el.offsetParent && !el.classList.contains('janela-cheia')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, select, dialog')) return;
+    if (!palco.getClientRects().length) return;
+    palco.querySelector(`.menu button[data-k="${e.key}"]`)?.click();
+  });
 
   function lutador(p) {
     let l = lutadores.get(p.id);
     if (l) return l;
     const nome = h('span'), vida = h('i'), cond = h('small'), img = h('img', { alt: '', draggable: false });
-    const botaoEl = h('button', { type: 'button', className: 'lutador', onclick: () => marcar(p.id) },
-      h('span', { className: 'etiqueta' }, nome, h('span', { className: 'vida' }, vida), cond), img);
+    const botaoEl = h('button', { type: 'button', className: 'lutador ' + ladoDe(p), onclick: () => marcar(p.id) },
+      h('span', { className: 'etiqueta' }, nome, cond, h('span', { className: 'vida' }, vida)), img);
     l = { el: botaoEl, nome, vida, cond, img };
     lutadores.set(p.id, l); palco.append(botaoEl);
     return l;
   }
 
+  function carta(p) {
+    let c = cartas.get(p.id);
+    if (c) return c;
+    const img = h('img', { alt: '', draggable: false }), nome = h('strong'), barras = h('div');
+    const botaoEl = h('button', { type: 'button', className: 'janela-ff carta', onclick: () => marcar(p.id) },
+      h('span', { className: 'rosto' }, img), nome, barras);
+    c = { el: botaoEl, img, nome, barras };
+    cartas.set(p.id, c); grupo.append(botaoEl);
+    return c;
+  }
+
+  const pct = (atual, max) => Math.max(0, Math.min(100, atual / max * 100)) + '%';
+  function barraDe(rotulo, atual, max, classe) {
+    const i = h('i'); i.style.width = pct(atual, max);
+    return h('div', { className: 'linha-barra' }, h('span', {}, rotulo), h('span', { className: 'vida ' + classe }, i), h('span', {}, String(atual)));
+  }
+
   function desenhar() {
-    const presentes = new Set();
+    const presentes = new Set(), noGrupo = new Set();
     let sobra = 0;
     for (const lado of ['jogador', 'inimigo']) {
       // Ordem por nome: a iniciativa muda, a posição não. Se faltar vaga, saem primeiro os caídos.
@@ -154,45 +227,74 @@ export function painelCena(perfil) {
       doLado.slice(0, VAGAS[lado].length).forEach((p, i) => {
         presentes.add(p.id);
         const l = lutador(p), [x, y] = VAGAS[lado][i];
-        Object.assign(l.el.style, { left: x + '%', top: y + '%', zIndex: y > 70 ? 2 : 1 });
+        Object.assign(l.el.style, { left: x + '%', top: y + '%', zIndex: Math.round(y / 10) });
         l.el.setAttribute('aria-label', `${p.nome}, vida ${p.vida_atual} de ${p.vida_max}`);
         l.el.dataset.nome = p.nome;
         l.el.classList.toggle('vez', p.id === combate.vez);
         l.el.classList.toggle('caido', p.vida_atual <= 0);
         l.nome.textContent = `${p.nome} ${p.vida_atual}/${p.vida_max}`;
-        l.vida.style.width = Math.max(0, Math.min(100, p.vida_atual / p.vida_max * 100)) + '%';
+        l.vida.style.width = pct(p.vida_atual, p.vida_max);
         l.cond.textContent = p.condicoes || '';
-        pintarSprite(l.img, spriteDe(p.nome, lado));
+        pintarSprite(l.img, spriteDe(p.nome, lado), lado);
+        if (lado !== 'jogador' || noGrupo.size >= 6) return;
+        noGrupo.add(p.id);
+        const c = carta(p);
+        c.el.classList.toggle('vez', p.id === combate.vez);
+        c.el.classList.toggle('caido', p.vida_atual <= 0);
+        c.nome.textContent = p.nome;
+        c.barras.replaceChildren(barraDe('PV', p.vida_atual, p.vida_max, ''),
+          ...(p.vigor_max ? [barraDe('Vg', p.vigor_atual, p.vigor_max, 'vigor-barra')] : []));
+        pintarSprite(c.img, spriteDe(p.nome, lado), lado);
       });
     }
     for (const [id, l] of lutadores) if (!presentes.has(id)) { l.el.remove(); lutadores.delete(id); }
+    for (const [id, c] of cartas) if (!noGrupo.has(id)) { c.el.remove(); cartas.delete(id); }
     fora.textContent = sobra ? `+${sobra} fora da tela` : '';
     marcar(lutadores.has(marcado) ? marcado : null);
   }
 
-  function barraDe(rotulo, atual, max, classe) {
-    const i = h('i'); i.style.width = Math.max(0, Math.min(100, atual / max * 100)) + '%';
-    return [h('div', {}, `${rotulo} ${atual}/${max}`), h('span', { className: 'vida ' + classe }, i)];
+  // Fila da iniciativa; a lista já chega ordenada.
+  function desenharOrdem() {
+    const fila = combate.rodada ? gente.filter((p) => p.vida_atual > 0 && p.iniciativa !== null) : [];
+    ordem.hidden = !fila.length;
+    ordem.replaceChildren(...fila.map((p) => {
+      const img = h('img', { alt: '' });
+      pintarSprite(img, spriteDe(p.nome, ladoDe(p)), ladoDe(p));
+      return h('button', { type: 'button', title: p.nome, 'aria-label': `Fila: ${p.nome}`,
+        className: ladoDe(p) + (p.id === combate.vez ? ' vez' : ''), onclick: () => marcar(p.id) }, img);
+    }));
   }
 
   async function renderizarCombate(atual, participantes = [], evs = []) {
     combate = atual; gente = participantes; eventos = evs;
     palco.hidden = !atual;
-    doMestre.forEach((b) => { b.hidden = !atual; });
-    cheia.hidden = !atual;
-    barra.hidden = !atual && ehMestre;
+    doMestre.forEach((b) => { b.hidden = !atual || !ehMestre; });
+    if (barra) {
+      // Sem combate, o jogador escolhe e vira o boneco aqui embaixo; com combate, em "Opções".
+      if (atual) opcoes.prepend(meuBoneco, virar); else barra.append(meuBoneco, virar);
+      barra.hidden = Boolean(atual);
+    }
+    encaixar();
     if (!atual) {
       lutadores.forEach((l) => l.el.remove()); lutadores.clear(); marcado = null;
+      cartas.forEach((c) => c.el.remove()); cartas.clear(); opcoes.hidden = true;
       mesa.renderizar(null);
       return;
     }
     desenhar();
-    iniciativa.textContent = atual.rodada ? 'Rolar nova iniciativa' : 'Rolar iniciativa (D10)';
+    desenharOrdem();
+    iniciativa.textContent = atual.rodada ? 'Nova iniciativa' : 'Rolar iniciativa (D10)';
+    iniciativa.classList.toggle('primeira', !atual.rodada);
     rodada.textContent = atual.rodada ? `Rodada ${atual.rodada}` : atual.nome;
     const ator = gente.find((p) => p.id === atual.vez);
-    ficha.replaceChildren(...(ator ? [h('strong', {}, `Vez de ${ator.nome}`), ...barraDe('PV', ator.vida_atual, ator.vida_max, ''),
-      ...(ator.vigor_max ? barraDe('Vigor', ator.vigor_atual, ator.vigor_max, 'vigor-barra') : [])]
-      : [h('strong', {}, 'Aguardando a iniciativa')]));
+    if (ator) {
+      const retrato = h('img', { alt: '' });
+      pintarSprite(retrato, spriteDe(ator.nome, ladoDe(ator)), ladoDe(ator));
+      ficha.replaceChildren(h('span', { className: 'rosto' }, retrato), h('div', {},
+        h('strong', {}, `Vez de ${ator.nome}`), barraDe('PV', ator.vida_atual, ator.vida_max, ''),
+        ator.vigor_max ? barraDe('Vg', ator.vigor_atual, ator.vigor_max, 'vigor-barra') : '',
+        ator.condicoes ? h('small', {}, ator.condicoes) : ''));
+    } else ficha.replaceChildren(h('strong', {}, 'Aguardando a iniciativa'));
     ultimo.textContent = eventos[0]?.texto ?? 'A batalha vai começar';
     hist.replaceChildren(...eventos.slice(0, 40).map((e) => h('li', { className: classeEvento(e.texto) }, e.texto)));
     await turno.renderizar(atual, gente);

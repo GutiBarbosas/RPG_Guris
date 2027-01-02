@@ -141,10 +141,10 @@ export function abaCombate(perfil) {
   // Botão com a miniatura do sprite de quem vai lutar; tocar troca.
   function botaoSprite(chave, nome, lado) {
     const img = h('img', { alt: '' });
-    pintarSprite(img, novos.get(chave) ?? cena.spriteDe(nome, lado));
+    pintarSprite(img, novos.get(chave) ?? cena.spriteDe(nome, lado), lado);
     return h('button', { type: 'button', className: 'mini-sprite', title: 'Trocar sprite', 'aria-label': `Sprite de ${nome}`, onclick: async () => {
       const dados = await cena.escolherSprite(lado);
-      if (dados) { novos.set(chave, dados); pintarSprite(img, dados); }
+      if (dados) { novos.set(chave, dados); pintarSprite(img, dados, lado); }
     } }, img);
   }
 

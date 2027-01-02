@@ -12,6 +12,23 @@ export function simples(texto) {
 }
 /** Desenho que tem o mesmo nome do participante, se houver. */
 export const spriteDoNome = (nome) => POR_NOME.get(simples(nome));
+// Para onde cada desenho pronto olha no arquivo original. Quem está de frente fica fora.
+const OLHA_DIREITA = new Set(['jog-lutador', 'mascarado-alado', 'pirata-atirador', 'marinheiro-recruta', 'guerreiro-skypiea',
+  'homem-peixe-arlong', 'guarda-drum', 'atirador-skypiea', 'soldado-enies-lobby']);
+const OLHA_ESQUERDA = new Set(['don-krieg', 'arlong', 'capitao-marinha', 'vice-almirante', 'atirador-water-7',
+  'agente-baroque', 'p2', 'pirata-comum']);
+// Marca gravada junto do desenho quando alguém toca em "Virar". O navegador ignora o trecho depois do #.
+const VIRAR = '#virar';
+const semMarca = (src) => src.replace(VIRAR, '');
+export const virarSprite = (src) => (src.endsWith(VIRAR) ? semMarca(src) : src + VIRAR);
+
+/** Personagens olham para a direita e inimigos para a esquerda; "Virar" inverte o resultado. */
+export function espelhado(src, lado) {
+  const nome = semMarca(src).match(/img\/cena\/(.+)\.webp$/)?.[1];
+  const automatico = lado === 'jogador' ? OLHA_ESQUERDA.has(nome) : lado === 'inimigo' && OLHA_DIREITA.has(nome);
+  return automatico !== src.endsWith(VIRAR);
+}
+
 export const PADRAO = { jogador: 'img/cena/jog-espadachim.webp', inimigo: 'img/cena/p2.webp' };
 
 // Apaga fundo liso ligado às bordas e reduz mantendo a transparência.
@@ -46,8 +63,38 @@ export async function preparar(arquivo) {
   throw new Error('A imagem é grande demais.');
 }
 
-// Corta a sobra transparente: assim a altura na tela é a do desenho, não a do arquivo.
+// Corta a sobra transparente e leva todos os desenhos para a mesma grade de pixel,
+// com contorno escuro: prontos e importados ficam no mesmo estilo e tamanho.
+const ALTURA_PIXEL = 104;
 const recortes = new Map();
+function tela(w, alt) {
+  const c = h('canvas', { width: w, height: alt });
+  return [c, c.getContext('2d', { willReadFrequently: true })];
+}
+function caixaDe(p, w, alt) {
+  let x0 = w, y0 = alt, x1 = -1, y1 = -1;
+  for (let y = 0; y < alt; y++) for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 40) {
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    y1 = y;
+  }
+  return x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+}
+// Desenhos pequenos vindos de folha de recortes têm borda branca e um piso claro: apaga os dois.
+function limpar(g, w, alt) {
+  const d = g.getImageData(0, 0, w, alt), p = d.data;
+  const original = p.slice();
+  const vazio = (x, y) => x < 0 || y < 0 || x >= w || y >= alt || original[(y * w + x) * 4 + 3] <= 40;
+  for (let y = 0; y < alt; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4;
+    const max = Math.max(p[o], p[o + 1], p[o + 2]), min = Math.min(p[o], p[o + 1], p[o + 2]);
+    const piso = y > alt * 0.9 && max > 105 && max - min < 48;
+    const borda = min > 185 && (vazio(x - 1, y) || vazio(x + 1, y) || vazio(x, y - 1) || vazio(x, y + 1));
+    if (piso || borda) p[o + 3] = 0;
+  }
+  g.putImageData(d, 0, 0);
+}
 export function recortar(src) {
   if (!recortes.has(src)) recortes.set(src, (async () => {
     const img = new Image();
@@ -55,27 +102,38 @@ export function recortar(src) {
     await img.decode();
     const e = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.max(1, Math.round(img.naturalWidth * e)), alt = Math.max(1, Math.round(img.naturalHeight * e));
-    const c = h('canvas', { width: w, height: alt }), g = c.getContext('2d');
+    const [c, g] = tela(w, alt);
     g.drawImage(img, 0, 0, w, alt);
-    const p = g.getImageData(0, 0, w, alt).data;
-    let x0 = w, y0 = alt, x1 = -1, y1 = -1;
-    for (let y = 0; y < alt; y++) for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 40) {
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      y1 = y;
-    }
-    if (x1 < 0) return src;
-    const s = h('canvas', { width: x1 - x0 + 1, height: y1 - y0 + 1 });
-    s.getContext('2d').drawImage(c, x0, y0, s.width, s.height, 0, 0, s.width, s.height);
+    if (!src.startsWith('data:') && img.naturalHeight <= 300) limpar(g, w, alt);
+    const caixa = caixaDe(g.getImageData(0, 0, w, alt).data, w, alt);
+    if (!caixa) return src;
+    const [x0, y0, cw, ch] = caixa;
+    const larg = Math.max(1, Math.round(cw * ALTURA_PIXEL / ch));
+    const [m, gm] = tela(larg, ALTURA_PIXEL);
+    gm.imageSmoothingQuality = 'high';
+    gm.drawImage(c, x0, y0, cw, ch, 0, 0, larg, ALTURA_PIXEL);
+    const d = gm.getImageData(0, 0, larg, ALTURA_PIXEL), p = d.data;
+    for (let i = 3; i < p.length; i += 4) p[i] = p[i] > 140 ? 255 : 0;
+    gm.putImageData(d, 0, 0);
+    // Contorno: a silhueta escurecida, deslocada um ponto para cada lado, por baixo do desenho.
+    const [sombra, gs] = tela(larg, ALTURA_PIXEL);
+    gs.drawImage(m, 0, 0);
+    gs.globalCompositeOperation = 'source-in';
+    gs.fillStyle = '#1c1216';
+    gs.fillRect(0, 0, larg, ALTURA_PIXEL);
+    const [s, fim] = tela(larg + 2, ALTURA_PIXEL + 2);
+    for (const dx of [0, 1, 2]) for (const dy of [0, 1, 2]) if (dx !== 1 || dy !== 1) fim.drawImage(sombra, dx, dy);
+    fim.drawImage(m, 1, 1);
     return s.toDataURL('image/png');
   })().catch(() => { recortes.delete(src); return src; }));
   return recortes.get(src);
 }
 
-/** Mostra o sprite recortado, sem piscar quando nada mudou. */
-export function pintarSprite(img, src) {
-  if (img.dataset.origem === src) return;
-  img.dataset.origem = src;
-  recortar(src).then((url) => { if (img.dataset.origem === src) img.src = url; });
+/** Mostra o sprite recortado e virado para o lado certo, sem piscar quando nada mudou. */
+export function pintarSprite(img, src, lado) {
+  img.style.transform = espelhado(src, lado) ? 'scaleX(-1)' : '';
+  const origem = semMarca(src);
+  if (img.dataset.origem === origem) return;
+  img.dataset.origem = origem;
+  recortar(origem).then((url) => { if (img.dataset.origem === origem) img.src = url; });
 }

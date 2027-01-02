@@ -9,13 +9,14 @@ const minhaFicha = (p) => (p?.personagem_id ? exec(db.from('personagens').select
 const GOLPES = { forte: 'Golpe pesado', queimar: 'Golpe em chamas', sangrar: 'Corte profundo',
   envenenar: 'Toque venenoso', atordoar: 'Pancada atordoante', area: 'Ataque em área' };
 
-export function painelTurno(ehMestre, marcado) {
+export function painelTurno(ehMestre, marcado, aoMirar) {
   const poderes = painelPoderes();
   const menu = h('div', { className: 'janela-ff menu', hidden: true });
   const sub = h('div', { className: 'janela-ff sub', hidden: true });
   const trunfos = h('div', { className: 'janela-ff sub', hidden: true }, poderes.el);
   const aviso = h('div', { className: 'janela-ff reacao', hidden: true });
   let assinatura = '', aberto = null, temTrunfos = null;
+  let mira = null; // recalcula o alvo quando alguém é marcado
 
   function fechar() {
     sub.hidden = trunfos.hidden = true; aberto = null;
@@ -34,6 +35,7 @@ export function painelTurno(ehMestre, marcado) {
 
   return {
     partes: [menu, sub, trunfos, aviso],
+    mirar: () => mira?.(),
     async renderizar(combate, participantes) {
       await poderes.renderizar(combate, participantes);
       const ator = participantes.find((p) => p.id === combate.vez);
@@ -68,7 +70,7 @@ export function painelTurno(ehMestre, marcado) {
       temTrunfos = poderes.el.childElementCount > 0;
       const nova = JSON.stringify([combate.id, heroi?.id, armas, combate.vez, combate.rodada, combate.agiu, pend, meu, reajo, temTrunfos,
         golpes, usaveis.map((x) => x.id), consumiveis, participantes.map((p) => [p.id, p.nome, p.vida_atual > 0])]);
-      if (nova === assinatura) return;
+      if (nova === assinatura) { mira?.(); return; }
       assinatura = nova;
       fechar();
 
@@ -79,16 +81,19 @@ export function painelTurno(ehMestre, marcado) {
         const opcoes = contra
           ? [botao('Contra-atacar', chamar('contra_atacar', { p_sim: true })),
             botao('Deixar passar', chamar('contra_atacar', { p_sim: false }))]
-          : [botao('Defender · −3 de dano (8+ no dado: −5)', chamar('reagir', { p_reacao: 'defender' })),
-            botao('Desviar · +2 no dado (8+: contra-ataque)', chamar('reagir', { p_reacao: 'esquivar' }))];
+          : [botao([h('strong', {}, 'Defender'), h('small', {}, '−3 de dano (8+: −5) · +2 Vigor 1x/rodada')], chamar('reagir', { p_reacao: 'defender' })),
+            botao([h('strong', {}, 'Desviar'), h('small', {}, '+2 no dado · 8+: contra-ataque')], chamar('reagir', { p_reacao: 'esquivar' }))];
         aviso.replaceChildren(h('p', {}, `${pend.texto}!`),
-          ...(reajo ? opcoes : [h('p', {}, `Aguardando ${alvoPendente?.nome ?? 'o alvo'}…`)]),
+          ...(reajo ? [h('h4', {}, `${alvoPendente.nome}, o que faz?`), h('div', { className: 'escolhas' }, opcoes)]
+            : [h('p', {}, `Aguardando ${alvoPendente?.nome ?? 'o alvo'}…`)]),
           ...(heroi ? [botao(`Intervir · ${heroi.nome} entra na frente`, chamar('intervir', {}))] : []),
           ...(ehMestre ? [botao(contra ? 'Cancelar contra-ataque' : 'Cancelar ataque', () => rpc('cancelar_reacao', { p_combate: combate.id }), { className: 'perigo' })] : []));
       }
 
       // ----- menu -----
       const opcoes = [];
+      mira = null;
+      aoMirar(null);
       if (ator && meu && !pend) {
         let arma = armas[0]?.id ?? null;
         // Alvo: o lutador marcado; sem marca (ou marcado no próprio lado), o primeiro adversário de pé.
@@ -97,6 +102,13 @@ export function painelTurno(ehMestre, marcado) {
           if (m && (aliado || m.tipo !== ator.tipo)) return m.id;
           return aliado ? ator.id : participantes.find((p) => p.tipo !== ator.tipo && p.vida_atual > 0)?.id;
         };
+        const dica = h('small', { className: 'mira' });
+        mira = () => {
+          const t = participantes.find((p) => p.id === alvo());
+          dica.textContent = t ? `Alvo: ${t.nome}` : 'Sem alvo';
+          aoMirar(t?.id ?? null);
+        };
+        opcoes.push(dica);
         const agir = async (p_acao, extra = {}) => {
           fechar();
           await rpc('agir', { p_ator: ator.id, p_acao, p_alvo: alvo(), p_habilidade: null, p_item: arma, ...extra });
@@ -119,18 +131,24 @@ export function painelTurno(ehMestre, marcado) {
               const i = (armas.findIndex((a) => a.id === arma) + 1) % armas.length;
               arma = armas[i].id; troca.textContent = 'Arma: ' + armas[i].nome;
             } }, 'Arma: ' + armas[0].nome);
+            troca.className = 'arma';
             opcoes.push(troca);
           }
+          // Haki fica dentro de Habilidade, numa parte separada.
+          const comuns = usaveis.filter((x) => x.origem !== 'haki'), haki = usaveis.filter((x) => x.origem === 'haki');
           opcoes.push(
-            abre('Habilidade', sub, listar(usaveis.filter((x) => x.origem !== 'haki').map(habilidade), 'Nenhuma habilidade.')),
-            abre('Haki', sub, listar(usaveis.filter((x) => x.origem === 'haki').map(habilidade), 'Sem Haki para usar.')),
+            abre('Habilidade', sub, listar([...comuns.map(habilidade),
+              h('strong', {}, 'Haki'), ...(haki.length ? haki.map(habilidade) : [h('p', {}, 'Sem Haki para usar.')])], '')),
             abre('Item', sub, listar(consumiveis.map((i) => botao(`${i.nome} ×${i.quantidade}`, () => agir('item', { p_item: i.id, p_alvo: alvo(true) }))), 'Nenhum item.')));
         }
       }
       if (temTrunfos) opcoes.push(abre('Trunfos', trunfos));
       if (ator && meu && !pend) opcoes.push(botao('Encerrar turno', () => rpc('proximo_turno', { p_combate: combate.id })));
       menu.hidden = !opcoes.length;
+      // Numera os atalhos de teclado (o menu de troca de arma fica fora).
+      opcoes.filter((o) => o.tagName === 'BUTTON' && o.className !== 'arma').forEach((b, i) => { b.dataset.k = String(i + 1); });
       menu.replaceChildren(...(ator && meu && !pend && combate.agiu ? [h('small', {}, 'Ação usada.')] : []), ...opcoes);
+      mira?.();
     },
   };
 }
