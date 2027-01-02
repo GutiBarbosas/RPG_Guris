@@ -4,8 +4,8 @@ import { atualizar } from '../core/sync.js';
 import { miniatura } from '../core/imagens.js';
 import { ICONES } from './icones.js';
 
-const VAGAS = [['Arma', 'arma'], ['2ª arma', 'arma'], ['Armadura', 'armadura'], ['Anel 1', 'anel'], ['Anel 2', 'anel'], ['Colar', 'colar'], ['Acessório', 'acessorio']];
-const NOMES = { pv: 'PV', vigor: 'Vigor', def: 'DEF', acerto: 'ataque', dano: 'dano', iniciativa: 'iniciativa', cura: 'cura' };
+const VAGAS = [['Arma', 'arma'], ['2ª arma', 'arma'], ['Armadura', 'armadura'], ['Anel 1', 'anel'], ['Anel 2', 'anel'], ['Colar', 'colar'], ['Acessório', 'acessorio'], ['2º acessório', 'acessorio']];
+const NOMES = { pv: 'PV', vigor: 'Vigor', def: 'DEF', acerto: 'ataque', dano: 'dano', iniciativa: 'iniciativa', cura: 'cura', reducao: 'redução' };
 const RAR = { comum: 'Comum', incomum: 'Incomum', raro: 'Raro', lendario: 'Lendário' };
 const GRAU = { comum: [0, 0, 0], incomum: [1, 0, 3], raro: [2, 0, 5], lendario: [3, 1, 9] }; // dano, ataque, nível
 const TIPOS = { arma: 'Arma', armadura: 'Armadura', anel: 'Anel', colar: 'Colar', acessorio: 'Acessório', consumivel: 'Consumível' };
@@ -15,7 +15,7 @@ const opcoes = (s, pares) => s.replaceChildren(...pares.map(([v, t]) => h('optio
 const mudar = async (id, dados) => { await exec(db.from('itens').update(dados).eq('id', id)); atualizar(); };
 
 export function inventario(personagemId, ehMestre) {
-  let itens = [], cat = [], editavel = false, nivel = 1, marcado = null, assinatura = '';
+  let itens = [], cat = [], editavel = false, nivel = 1, duas = false, marcado = null, assinatura = '';
   const retrato = miniatura('retrato');
   const boneco = h('div', { className: 'inv-boneco' }, retrato.el);
   const nums = h('div', { className: 'inv-nums' });
@@ -27,6 +27,7 @@ export function inventario(personagemId, ehMestre) {
   const equipavel = (i) => VAGAS.some((v) => v[1] === def(i)?.espaco);
 
   async function equipar(item, vaga, ocupante) {
+    if (Number(vaga) === 1 && !duas) throw new Error('A 2ª arma exige a vantagem Duas mãos.');
     if (preso(item)) throw new Error(`Exige nível ${def(item).requisitos.nivel}.`);
     if (ocupante && ocupante.id !== item.id) await exec(db.from('itens').update({ equipado: false }).eq('id', ocupante.id));
     await mudar(item.id, { equipado: true });
@@ -35,10 +36,14 @@ export function inventario(personagemId, ehMestre) {
   /** Distribui os equipados nas vagas do seu tipo. */
   function ocupacao() {
     const fila = itens.filter((i) => i.equipado && equipavel(i));
-    return VAGAS.map(([, tipo]) => {
-      const n = fila.findIndex((i) => def(i).espaco === tipo);
-      return n < 0 ? null : fila.splice(n, 1)[0];
-    });
+    const vagas = VAGAS.map(() => null);
+    // Itens sorteados ficam na 2ª vaga do tipo; os demais, na primeira livre.
+    for (const i of fila.sort((a, b) => !!def(a).sorteio - !!def(b).sorteio)) {
+      const livres = VAGAS.map((v, n) => n).filter((n) => !vagas[n] && VAGAS[n][1] === def(i).espaco);
+      const n = def(i).sorteio ? livres.at(-1) : livres[0];
+      if (n !== undefined) vagas[n] = i;
+    }
+    return vagas;
   }
 
   function peca(item) {
@@ -92,7 +97,7 @@ export function inventario(personagemId, ehMestre) {
       return h('label', {}, rotulo, c);
     };
     const ocupadas = ocupacao();
-    const vagas = VAGAS.map((v, n) => n).filter((n) => VAGAS[n][1] === e?.espaco);
+    const vagas = VAGAS.map((v, n) => n).filter((n) => VAGAS[n][1] === e?.espaco && (n !== 1 || duas));
     const vaga = vagas.find((n) => !ocupadas[n]) ?? vagas[0];
     info.replaceChildren(...[
       h('strong', {}, item.nome),
@@ -117,7 +122,7 @@ export function inventario(personagemId, ehMestre) {
     boneco.querySelectorAll('.inv-vaga').forEach((v) => v.remove());
     boneco.append(...VAGAS.map(([rotulo], n) => {
       const i = ocupadas[n];
-      const v = h('div', { className: classe(`inv-vaga v${n}`, i) }, i ? peca(i) : rotulo);
+      const v = h('div', { className: classe(`inv-vaga v${n}`, i) }, i ? peca(i) : n === 1 && !duas ? '2ª arma bloqueada' : rotulo);
       v.dataset.vaga = n;
       return v;
     }));
@@ -125,8 +130,14 @@ export function inventario(personagemId, ehMestre) {
     mochila.replaceChildren(...Array.from({ length: Math.max(18, soltos.length) }, (_, k) => h('div', { className: classe('inv-cel', soltos[k]) }, soltos[k] ? peca(soltos[k]) : null)));
     // Entre itens, vale só o maior bônus de cada tipo.
     const tot = {};
-    for (const i of ocupadas.filter(Boolean)) for (const [k, v] of Object.entries(def(i).bonus ?? {})) if (NOMES[k]) tot[k] = Math.max(tot[k] ?? 0, v);
-    nums.replaceChildren(...['dano', 'acerto', 'def', 'pv', 'vigor', 'iniciativa'].map((k) => h('span', {}, `${NOMES[k]} +${tot[k] ?? 0}`)));
+    // Exceção: dano e ataque das armas contam à parte e somam.
+    const arma = {};
+    for (const i of ocupadas.filter((i) => i && !(def(i).set_id && nivel < 2))) for (const [k, v] of Object.entries(def(i).bonus ?? {})) {
+      if (def(i).espaco === 'arma' && (k === 'dano' || k === 'acerto')) arma[k] = (arma[k] ?? 0) + v;
+      else if (NOMES[k]) tot[k] = Math.max(tot[k] ?? 0, v);
+    }
+    for (const [k, v] of Object.entries(arma)) tot[k] = (tot[k] ?? 0) + v;
+    nums.replaceChildren(...['dano', 'acerto', 'def', 'pv', 'vigor', 'iniciativa', 'reducao', 'cura'].map((k) => h('span', {}, `${NOMES[k]} +${tot[k] ?? 0}`)));
     detalhes();
   }
 
@@ -200,12 +211,12 @@ export function inventario(personagemId, ehMestre) {
 
   return {
     el,
-    renderizar(lista, podeEditar, equipamentos, personagem) {
-      itens = lista; cat = equipamentos; editavel = podeEditar; nivel = personagem.nivel;
+    renderizar(lista, podeEditar, equipamentos, personagem, temDuasMaos) {
+      itens = lista; cat = equipamentos; editavel = podeEditar; nivel = personagem.nivel; duas = !!temDuasMaos;
       novo.hidden = !podeEditar;
       retrato.mostrar(personagem.imagem_id);
       if (ehMestre && !modelo.options.length) trocarTipo();
-      const nova = JSON.stringify([itens, editavel, nivel, cat.length]);
+      const nova = JSON.stringify([itens, editavel, nivel, duas, cat.length]);
       if (nova !== assinatura) { assinatura = nova; desenhar(); }
     },
   };
