@@ -4,7 +4,8 @@ import { h, botao } from '../core/dom.js';
 import { atualizar } from '../core/sync.js';
 import { selecao } from '../personagens/sistema.js';
 
-const NIVEIS = [1, 3, 5, 7, 10];
+const NIVEIS = [1, 3, 5, 7, 10, 13, 16, 20];
+const REFORCO = { 13: 3, 16: 4, 20: 8 }; // dano extra dos ataques altos, como nas frutas originais
 const CONDICOES = [['', 'Sem condição'], ['sangramento', 'Sangramento'], ['envenenamento', 'Envenenamento'], ['queimadura', 'Queimadura'], ['atordoamento', 'Atordoamento'], ['imobilizacao', 'Imobilização']];
 // Valores fechados: mantêm uma fruta nova dentro da mesma faixa das originais.
 function efeito(tipo, forca, condicao) {
@@ -39,13 +40,14 @@ export function painelCatalogo() {
     h('div', { className: 'linha' }, nome, categoria), descricao, limitacoes,
     linhas.map((l) => h('div', { className: 'linha' }, l.nome, l.tipo, l.forca, l.cond)),
     botao('Cadastrar fruta', async () => {
-      if (!nome.value.trim() || linhas.some((l) => !l.nome.value.trim())) throw new Error('Preencha o nome da fruta e das cinco habilidades.');
+      if (!nome.value.trim() || linhas.some((l) => !l.nome.value.trim())) throw new Error('Preencha o nome da fruta e das oito habilidades.');
       const f = await exec(db.from('frutas').insert({ nome: nome.value.trim(), categoria: categoria.value,
         descricao: descricao.value, limitacoes: limitacoes.value }).select().single());
       try {
         await exec(db.from('habilidades').insert(linhas.map((l, i) => ({ origem: 'fruta', dono: f.id, nivel: l.n, nome: l.nome.value.trim(),
-          efeito: efeito(l.tipo.value, l.forca.value, l.cond.value),
-          vigor: l.tipo.value === 'passivo' ? 0 : [2, 3, 3, 4, 6][i] }))));
+          efeito: { ...efeito(l.tipo.value, l.forca.value, l.cond.value),
+            ...(l.tipo.value === 'ataque' && REFORCO[l.n] ? { bonus_dano: REFORCO[l.n] } : {}) },
+          vigor: l.tipo.value === 'passivo' ? 0 : [2, 2, 3, 4, 6, 6, 7, 9][i] }))));
       } catch (e) { await exec(db.from('frutas').delete().eq('id', f.id)); throw e; }
       nome.value = ''; descricao.value = ''; linhas.forEach((l) => { l.nome.value = ''; }); atualizar();
     }),
