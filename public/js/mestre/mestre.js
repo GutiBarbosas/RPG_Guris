@@ -5,7 +5,7 @@ import { campo } from '../core/campo.js';
 import { salvarCampo } from '../core/registro.js';
 import { atualizar } from '../core/sync.js';
 import { resumoVantagens } from './vantagens-resumo.js';
-import { painelHp } from './hp.js';
+import { painelHp, painelDano } from './hp.js';
 import { lerCapitulo, montarPedido, PEDIDOS, FORMATO } from './texto.js';
 
 const COMPLICACOES = ['Um reforço inimigo chega.', 'O chão ou o convés começa a ceder.', 'Um refém aparece no meio da ação.',
@@ -77,7 +77,7 @@ export function abaMestre() {
     h('p', { className: 'suave' }, 'Dificuldade (D10 + bônus)'),
     h('p', { className: 'pre' }, 'Muito fácil 6 · Fácil 8\nMédia 11 · Difícil 14\nMuito difícil 17 · Lendária 20'),
     h('p', { className: 'pre' }, '10 natural sempre acerta.\n1 natural sempre falha.'),
-    h('p', { className: 'pre' }, 'Defender: −3 dano (−5 com 8+).\nDesviar com 8+: contra-ataca.'),
+    h('p', { className: 'pre' }, 'Defender: −3 dano (−5 com 8+), +2 Vigor (1x por rodada).\nDesviar com 8+: contra-ataca.'),
     botao('Rolar D10 secreto', async () => {
       const r = await exec(db.rpc('rolar', { p_dado: 10, p_quantidade: 1, p_modificador: 0, p_privada: true }));
       dado.textContent = r.total; atualizar();
@@ -88,7 +88,7 @@ export function abaMestre() {
   const sessao = h('div', { className: 'm-grade' },
     h('section', {}, h('h2', {}, 'Capítulo atual'), leitura),
     h('section', {}, h('h2', {}, 'Registro da sessão'), nota, h('div', { className: 'linha' }, botoesNota), ultimas),
-    cola, painelHp());
+    cola, painelHp(), painelDano());
 
   // ----- capítulos -----
   const itensCap = h('div');
