@@ -127,7 +127,7 @@ export function painelMonstros() {
       golpe.value = [...golpe.options].some((o) => o.value === escolhido) ? escolhido : '';
       alvo.hidden = golpe.value === 'area';
       ataque.replaceChildren(h('strong', {}, `Vez de ${ator.nome}:`), golpe, alvo,
-        botao(`Atacar de verdade (dano ${n.dano_base})`, () => {
+        botao(`Atacar de verdade (dano base ${n.dano_base})`, () => {
           alvoAtaque = { p_ator: ator.id, p_alvo: alvo.value, p_golpe: golpe.value || null };
           return dado.rolar('atacar', `${ator.nome} ataca`);
         }));
